@@ -8,11 +8,24 @@ out = sys.argv[2] if len(sys.argv) > 2 else "index.html"
 D = json.load(open(src, encoding="utf-8"))
 esc = lambda s: html.escape(str(s))
 
-gn, ca = D["gangnam"], D["cheonan"]
-months = sorted(gn.keys())
+CFG = {"name": "인바디", "title": "인바디 수출 트래커",
+       "eyebrow1": "HS 901819 / 서울 강남구 신고분 · 2018~2019년은 천안 신고분 합산", "h2_1": "인바디 체성분분석기 수출",
+       "eyebrow2": "전국 HS 9018198000 / 인바디 단독 아님 · 범례를 누르면 켜고 끔",
+       "countries": ["미국", "네덜란드", "일본", "중국", "브라질"], "countries_on": ["미국", "네덜란드", "일본"],
+       "eyebrow3": "수출데이터 = 관세청 강남구 HS 901819(달러 → 회사 장부 환율로 원화 환산) · 분기",
+       "fx_note": "환율 {fx:,.0f}원/$ (회사 장부)",
+       "footer": "자료: 관세청 수출입무역통계(지역별 실적 · 품목×국가), 인바디 분기·사업보고서(매출실적)"}
+CFG.update(D.get("cfg", {}))
+if "series" in D:   # 소재지 여러 곳 합산 (회사 공통)
+    _S = D["series"]
+    months = sorted(set().union(*[set(v) for v in _S.values()]))
+    M = {k: sum(v.get(k, 0) for v in _S.values()) for k in months}  # 천 달러
+else:               # 인바디: 강남 + (2019년까지) 천안
+    gn, ca = D["gangnam"], D["cheonan"]
+    months = sorted(gn.keys())
+    M = {k: gn[k] + (ca.get(k, 0) if k < "2020-01" else 0) for k in months}  # 천 달러
 latest = months[-1]
 LY, LM = int(latest[:4]), int(latest[5:])
-M = {k: gn[k] + (ca.get(k, 0) if k < "2020-01" else 0) for k in months}  # 천 달러
 years = list(range(2018, LY + 1))
 
 def prior(m): return f"{int(m[:4])-1}{m[4:]}"
@@ -356,17 +369,17 @@ def quarter_block(name, vals_k, with_est=False):
             + card(f"{name} 분기 수출 성장률", "(YoY)", "", yoys, "-50% ~ +150% 밖 값은 끝에 흰 테두리 점(라벨은 실제 값)" + en))
 
 # ---------- 패널 1: 인바디 ----------
-p1 = f'''<section class="panel"><div class="eyebrow">HS 901819 / 서울 강남구 신고분 · 2018~2019년은 천안 신고분 합산</div><h2>인바디 체성분분석기 수출</h2>
-<div class="vm">{series_block("인바디", M, yoy, EST_M, EST_V, chg(EST_V, M.get(prior(EST_M))) if EST_M else None)}
+p1 = f'''<section class="panel"><div class="eyebrow">{esc(CFG["eyebrow1"])}</div><h2>{esc(CFG["h2_1"])}</h2>
+<div class="vm">{series_block(CFG["name"], M, yoy, EST_M, EST_V, chg(EST_V, M.get(prior(EST_M))) if EST_M else None)}
 <div class="cnote">점선 막대 = {date(EST_M) if EST_M else ""} 예상(자체 추정 5가지의 중간값, 회사 공식 수치 아님)</div></div>
-<div class="vq">{quarter_block("인바디", M, with_est=True)}</div>
+<div class="vq">{quarter_block(CFG["name"], M, with_est=True)}</div>
 </section>'''
 
 # ---------- 패널 2: 나라별 — 전 나라 한 차트 꺾은선(범례 눌러 켜고 끄기) ----------
 CH = D["country_hs10"]
-CORDER = [c for c in ["미국", "네덜란드", "일본", "중국", "브라질"] if c in CH]
+CORDER = [c for c in CFG["countries"] if c in CH]
 CCOL = {"미국": "#FFCB05", "네덜란드": "#5B9BD5", "일본": "#ED7D31", "중국": "#E15759", "브라질": "#59A14F",
-        "인도": "#B07AA1", "멕시코": "#76B7B2", "호주": "#FF9DA7", "기타": "#A0AAB4"}
+        "인도": "#B07AA1", "필리핀": "#59A14F", "베트남": "#59A14F", "영국": "#B07AA1", "멕시코": "#76B7B2", "호주": "#FF9DA7", "기타": "#A0AAB4"}
 cser = {c: [CH[c].get(m, 0) for m in months] for c in CORDER}
 cser["기타"] = [CH["전체"].get(m, 0) - sum(cser[c][i] for c in CORDER) for i, m in enumerate(months)]
 NAMES = CORDER + ["기타"]
@@ -383,10 +396,10 @@ CDATA = {
     "q": {"x": [qlabel(k) for k in qkeys], "yr": [str(k[0]) if k[1] == 1 else "" for k in qkeys],
           "full": [f"{k[0]}년 {k[1]}분기" for k in qkeys], "unit": "mil USD", "div": 1000, "dg": 1,
           "s": {n: _q(cser[n]) for n in NAMES}, "y": {n: _yoy_list(_q(cser[n]), 4) for n in NAMES}, "cap": [-100, 200]},
-    "names": NAMES, "col": CCOL, "off": [n for n in NAMES if n not in ("미국", "네덜란드", "일본")],
+    "names": NAMES, "col": CCOL, "off": [n for n in NAMES if n not in CFG["countries_on"]],
 }
 legend_html = '<div class="lg">' + "".join(f'<button class="lgi" data-n="{esc(n)}"><i style="background:{CCOL[n]}"></i>{esc(n)}</button>' for n in NAMES) + '<button class="lgall">전체 켜기</button><button class="lgnone">전체 끄기</button></div>'
-p2 = f'''<section class="panel" id="sec-country"><div class="eyebrow">전국 HS 9018198000 / 인바디 단독 아님 · 범례를 누르면 켜고 끔</div><h2>나라별 수출</h2>
+p2 = f'''<section class="panel" id="sec-country"><div class="eyebrow">{esc(CFG["eyebrow2"])}</div><h2>나라별 수출</h2>
 <div class="vtog ctog"><button class="on" data-v="q">분기별</button><button data-v="m">월별</button></div>
 <div class="ccard"><div class="ctitle"><b>나라별 수출액</b><span class="cunit">(단위: mil USD)</span></div>{legend_html}<div class="lc" data-k="val"></div></div>
 <div class="ccard"><div class="ctitle"><b>나라별 수출 성장률</b><span class="cunit">(YoY)</span></div>{legend_html}<div class="lc" data-k="yoy"></div><div class="cnote">축 밖 값은 축 끝에 붙여 그림(툴팁은 실제 값) · 나라별은 한 번에 크게 선적하는 달이 많아 들쭉날쭉</div></div>
@@ -401,10 +414,12 @@ for y in range(2020, LY + 1):
     for qn in (1, 2, 3, 4):
         c = REV_CUM.get(f"{y}Q{qn}")
         if not c: break
-        rev_q[(y, qn)] = (c[0] - prev[0], c[1] - prev[1]); prev = c
+        rev_q[(y, qn)] = (c[0] - prev[0], (c[1] or 0) - (prev[1] or 0)); prev = c
 cq = quarters_of(M)
 cmp_keys = [k for k in sorted(cq) if k in rev_q]
-fx = {k: rev_q[k][0] * 1000 / rev_q[k][1] for k in cmp_keys}            # 원/달러(회사 장부 환율)
+FXQ = {tuple(map(int, k.split("Q"))): v for k, v in D.get("fx_q", {}).items()}
+if FXQ: cmp_keys = [k for k in cmp_keys if k in FXQ]
+fx = {k: FXQ[k] if k in FXQ else rev_q[k][0] * 1000 / rev_q[k][1] for k in cmp_keys}   # 원/달러(분기 환율 or 회사 장부 환율)
 eok = lambda krw: krw / 1e8
 cust = {k: eok(cq[k] * 1000 * fx[k]) for k in cmp_keys}
 cons = {k: eok(rev_q[k][0] * 1000) for k in cmp_keys}
@@ -433,13 +448,13 @@ CMP = {"q": {"x": [qlabel(k) + ("E" if k == ek else "") for k in keys3], "yr": [
              "y": {N1: _yy(cust), N2: _yy(cons), N3: _yy(ofs)},
              "r": {N2: [round(cust[k] / cons[k] * 100) if k in cons and k in cust and k != ek else None for k in keys3],
                    N3: [round(cust[k] / ofs[k] * 100) if k in ofs and k in cust and k != ek else None for k in keys3]},
-             "note": [f"환율 {fx[k]:,.0f}원/$ (회사 장부)" if k in fx else "관세청 예상 ÷ 최근 4개 분기 '관세청÷매출' 비율 중간값" for k in keys3]},
+             "note": [CFG["fx_note"].format(fx=fx[k]) if k in fx else "관세청 예상 ÷ 최근 4개 분기 '관세청÷매출' 비율 중간값" for k in keys3]},
        "names": [N1, N2, N3], "col": {N1: "#FFCB05", N2: "#5B9BD5", N3: "#ED7D31"}, "off": []}
 def _lg(names, col, allbtn=True):
     return '<div class="lg">' + "".join(f'<button class="lgi" data-n="{esc(n)}"><i style="background:{col[n]}"></i>{esc(n)}</button>' for n in names) + ('<button class="lgall">전체 켜기</button><button class="lgnone">전체 끄기</button>' if allbtn else "") + "</div>"
 _cl = _lg(CMP["names"], CMP["col"], False)
 _rl = _lg([N2, N3], CMP["col"], False)
-p3 = f'''<section class="panel" id="sec-cmp"><div class="eyebrow">수출데이터 = 관세청 강남구 HS 901819(달러 → 회사 장부 환율로 원화 환산) · 분기</div><h2>수출데이터 vs 실제 수출</h2>
+p3 = f'''<section class="panel" id="sec-cmp"><div class="eyebrow">{esc(CFG["eyebrow3"])}</div><h2>수출데이터 vs 실제 수출</h2>
 <div class="ccard"><div class="ctitle"><b>분기 금액</b><span class="cunit">(단위: 억 원)</span></div>{_cl}<div class="lc" data-k="val"></div></div>
 <div class="ccard"><div class="ctitle"><b>분기 YoY</b><span class="cunit">(%)</span></div>{_cl}<div class="lc" data-k="yoy"></div></div>
 <div class="ccard"><div class="ctitle"><b>수출데이터 ÷ 실제 수출</b><span class="cunit">(%)</span></div>{_rl}<div class="lc" data-k="ratio"></div>
@@ -533,10 +548,10 @@ document.querySelectorAll('.vtog:not(.ctog) button').forEach(b=>b.addEventListen
 
 LJS = 'function LC(root,CD,CV){const on={};CD.names.forEach(n=>on[n]=!CD.off.includes(n));\nconst fmtN=(v,d)=>v==null?\'—\':v.toLocaleString(\'ko-KR\',{minimumFractionDigits:d,maximumFractionDigits:d});\nfunction nice(lo,hi){const span=hi-lo||1,raw=span/5,mag=Math.pow(10,Math.floor(Math.log10(raw)));const st=[1,2,2.5,5,10].map(s=>s*mag).find(s=>s>=raw);return {lo:Math.floor(lo/st)*st,hi:Math.ceil(hi/st)*st,st}}\nfunction draw(el){const view=CV,D=CD[view],kind=el.dataset.k,pct=kind!==\'val\',suf=pct?\'%\':\'\';\n const W=el.clientWidth;if(!W)return;const q=view===\'q\';const mob=W<600,H=mob?(q?440:330):(q?660:460),L=mob?46:72,R=q?(mob?12:24):(mob?56:80),T=34,B=q?(mob?50:60):(mob?32:40);const pw=W-L-R,ph=H-T-B,n=D.x.length;\n const src=kind===\'val\'?D.s:(kind===\'yoy\'?D.y:D.r);const names=CD.names.filter(x=>on[x]&&src[x]);const ser={};names.forEach(x=>ser[x]=src[x].map(v=>v==null?null:(kind===\'val\'?v/D.div:v)));\n let lo=0,hi=1;const all=names.flatMap(x=>ser[x]).filter(v=>v!=null);\n if(kind===\'val\'||kind===\'ratio\'){hi=Math.max(1,...all)}else{lo=Math.max(D.cap[0],Math.min(0,...all));hi=Math.min(D.cap[1],Math.max(10,...all))}\n const t=nice(lo,hi*1.06);const cl=v=>Math.max(t.lo,Math.min(t.hi,v));const tdg=t.st<1?1:0;\n const X=i=>L+pw*(n===1?.5:i/(n-1)),Y=v=>T+ph-ph*(cl(v)-t.lo)/(t.hi-t.lo);\n let s=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="display:block;font-family:inherit">`;\n for(let v=t.lo;v<=t.hi+1e-9;v+=t.st){s+=`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="${Math.abs(v)<1e-9?\'#5f6b77\':\'#2a3542\'}"/><text x="${L-8}" y="${Y(v)+5}" text-anchor="end" font-size="${mob?12:15}" fill="#9aa7b4">${fmtN(v,tdg)}${suf}</text>`}\n if(!q)D.x.forEach((x0,i)=>{if(i&&/ (4|7|10)월/.test(x0)){const x=X(i)-pw/(n-1)/2;s+=`<line x1="${x}" x2="${x}" y1="${T}" y2="${H-B}" stroke="#5a6673" stroke-dasharray="3 4"/>`}});\n D.yr.forEach((y,i)=>{if(!y)return;const x=q?X(i)-pw/(n-1)/2:X(i);if(i)s+=`<line x1="${x}" x2="${x}" y1="${T}" y2="${H-4}" stroke="#46525f"/>`;\n  if(q){s+=`<text x="${x+4}" y="${T-12}" font-size="${mob?13:17}" font-weight="800" fill="#fff">${y}</text>`}\n  else if(!mob||(+y)%2===0)s+=`<text x="${x+4}" y="${H-B+20}" font-size="${mob?13:17}" font-weight="700" fill="#9aa7b4">${y}</text>`});\n if(q)D.x.forEach((lab,i)=>{if(mob&&i%2&&i!==n-1)return;const e=/E$/.test(lab);s+=`<text transform="translate(${X(i)+4},${T+ph+8}) rotate(-90)" text-anchor="end" font-size="${mob?11.5:14}" fill="${e?\'#FFCB05\':(i===n-1?\'#fff\':\'#9aa7b4\')}" font-weight="${i===n-1||e?800:400}">${lab}</text>`});\n const ends=[],boxes=[];const fs=mob?12.5:16;const dg=pct?0:(D.dg??1);\n const hit=b=>boxes.some(o=>b.x1<o.x2&&b.x2>o.x1&&b.y1<o.y2&&b.y2>o.y1);\n names.forEach((nm,k)=>{const c=CD.col[nm];let d=\'\';ser[nm].forEach((v,i)=>{if(v==null){return}d+=(d?\'L\':\'M\')+X(i).toFixed(1)+\',\'+Y(v).toFixed(1)});\n  s+=`<path d="${d}" fill="none" stroke="${c}" stroke-width="${k===0?3:2.4}" stroke-linejoin="round"/>`;\n  if(q){ser[nm].forEach((v,i)=>{if(v==null)return;const e=/E$/.test(D.x[i]);s+=`<circle cx="${X(i)}" cy="${Y(v)}" r="${e?5:3.6}" fill="${e?\'#121921\':c}" stroke="${e?c:\'none\'}" stroke-width="2"/>`})}\n  const li=ser[nm].length-1,v=ser[nm][li];if(!q&&v!=null){s+=`<circle cx="${X(li)}" cy="${Y(v)}" r="4.5" fill="${c}"/>`;ends.push({c,v,y:Y(v)})}\n });\n if(q){\n  names.forEach(nm=>{const a=ser[nm];for(let i=0;i<a.length;i++){if(a[i]==null)continue;const x0=X(i),y0=Y(a[i]);boxes.push({x1:x0-4,x2:x0+4,y1:y0-4,y2:y0+4});\n    if(i+1<a.length&&a[i+1]!=null){const x1=X(i+1),y1=Y(a[i+1]);for(let t=.1;t<1;t+=.1){const x=x0+(x1-x0)*t,y=y0+(y1-y0)*t;boxes.push({x1:x-1.5,x2:x+1.5,y1:y-1.5,y2:y+1.5})}}}});\n  names.forEach(nm=>{const c=CD.col[nm];ser[nm].forEach((v,i)=>{if(v==null)return;const tx=fmtN(v,dg)+suf,w=tx.length*fs*.6+4,x=X(i),y=Y(v);\n   const cand=[];for(const off of [7,15,24]){cand.push({x1:x-w/2,x2:x+w/2,y1:y-off-fs,y2:y-off},{x1:x-w/2,x2:x+w/2,y1:y+off,y2:y+off+fs})}\n   const b=cand.find(o=>!hit(o)&&o.y1>T-2&&o.y2<T+ph+2&&o.x2<W);if(!b)return;boxes.push(b);\n   s+=`<text class="pl" x="${x}" y="${b.y2-2}" text-anchor="middle" font-size="${fs}" font-weight="800" fill="${c}">${tx}</text>`})})}\n ends.sort((a,b)=>a.y-b.y);for(let k=1;k<ends.length;k++){if(ends[k].y-ends[k-1].y<17)ends[k].y=ends[k-1].y+17}\n ends.forEach(e=>{s+=`<text x="${W-R+8}" y="${e.y+5}" font-size="${mob?13:16}" font-weight="800" fill="${e.c}">${fmtN(e.v,dg)}${suf}</text>`});\n s+=`<g class="hv"></g><rect class="ov" x="${L}" y="${T-20}" width="${pw}" height="${ph+20}" fill="transparent"/></svg><div class="ltip"></div>`;\n el.innerHTML=s;el.style.position=\'relative\';\n const ov=el.querySelector(\'.ov\'),hv=el.querySelector(\'.hv\'),tip=el.querySelector(\'.ltip\');\n const move=(cx,cy)=>{const r=el.getBoundingClientRect();const i=Math.max(0,Math.min(n-1,Math.round((cx-r.left-L)/pw*(n-1))));const x=X(i);\n  let g=`<line x1="${x}" x2="${x}" y1="${T}" y2="${T+ph}" stroke="#FFCB05" stroke-dasharray="3 3"/>`;\n  const rows=names.map(nm=>({nm,v:ser[nm][i]})).filter(o=>o.v!=null).sort((a,b)=>b.v-a.v);\n  rows.forEach(o=>{g+=`<circle cx="${x}" cy="${Y(o.v)}" r="5.5" fill="${CD.col[o.nm]}" stroke="#0f1419" stroke-width="2"/>`});hv.innerHTML=g;\n  tip.innerHTML=`<b>${D.full[i]}</b>`+rows.map(o=>`<div><i style="background:${CD.col[o.nm]}"></i>${o.nm}<span>${fmtN(o.v,dg)}${pct?\'%\':\' \'+D.unit}</span></div>`).join(\'\')+(D.note&&D.note[i]?`<div style="color:#666;font-size:12px">${D.note[i]}</div>`:\'\');\n  tip.style.display=\'block\';const tw=tip.offsetWidth;let lx=cx-r.left+16;if(lx+tw>W)lx=cx-r.left-tw-16;tip.style.left=Math.max(0,lx)+\'px\';tip.style.top=Math.max(0,cy-r.top-40)+\'px\'};\n ov.addEventListener(\'mousemove\',e=>move(e.clientX,e.clientY));ov.addEventListener(\'mouseleave\',()=>{hv.innerHTML=\'\';tip.style.display=\'none\'});\n ov.addEventListener(\'touchstart\',e=>{const p=e.touches[0];move(p.clientX,p.clientY)},{passive:true});ov.addEventListener(\'touchmove\',e=>{const p=e.touches[0];move(p.clientX,p.clientY)},{passive:true});\n}\nconst charts=[...root.querySelectorAll(\'.lc\')];const redraw=()=>charts.forEach(draw);\nconst syncLg=()=>root.querySelectorAll(\'.lgi\').forEach(b=>b.classList.toggle(\'off\',!on[b.dataset.n]));\nroot.querySelectorAll(\'.lgi\').forEach(b=>b.addEventListener(\'click\',()=>{on[b.dataset.n]=!on[b.dataset.n];syncLg();redraw()}));\nroot.querySelectorAll(\'.lgall\').forEach(b=>b.addEventListener(\'click\',()=>{CD.names.forEach(n=>on[n]=true);syncLg();redraw()}));\nroot.querySelectorAll(\'.lgnone\').forEach(b=>b.addEventListener(\'click\',()=>{CD.names.forEach(n=>on[n]=false);syncLg();redraw()}));\nroot.querySelectorAll(\'.ctog button\').forEach(b=>b.addEventListener(\'click\',()=>{CV=b.dataset.v;root.querySelectorAll(\'.ctog button\').forEach(x=>x.classList.toggle(\'on\',x.dataset.v===CV));redraw()}));\nsyncLg();redraw();let rt;new ResizeObserver(()=>{clearTimeout(rt);rt=setTimeout(redraw,80)}).observe(document.body);}\nLC(document.getElementById(\'sec-country\'),__CDATA__,\'q\');\nLC(document.getElementById(\'sec-cmp\'),__CMP__,\'q\');\n'.replace('__CDATA__', json.dumps(CDATA, ensure_ascii=False)).replace('__CMP__', json.dumps(CMP, ensure_ascii=False))
 
-page = f'''<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>인바디 수출 트래커</title>
+page = f'''<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{esc(CFG["title"])}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=42dot+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet"><style>{CSS}</style></head><body>
-<header><div class="brandline"><span>WISDOM / KOREA TRADE</span><a href="https://tradedata.go.kr/cts/index.do" target="_blank" rel="noopener">관세청 수출입무역통계 ↗</a></div><h1>인바디 수출 트래커<span class="flag">KR</span></h1><div class="statusline"><span class="badge">● {date(months[0])} ~ {date(latest)}</span><span>업데이트 {esc(D["updated"])}</span></div><div class="vtog"><button class="on" data-v="m">월별</button><button data-v="q">분기별</button></div></header>
-<main><a class="back" href="../">← 수출사무라이</a>{p1}{p3}{p2}{p4}<footer>자료: 관세청 수출입무역통계(지역별 실적 · 품목×국가), 인바디 분기·사업보고서(매출실적)</footer></main>
+<header><div class="brandline"><span>WISDOM / KOREA TRADE</span><a href="https://tradedata.go.kr/cts/index.do" target="_blank" rel="noopener">관세청 수출입무역통계 ↗</a></div><h1>{esc(CFG["title"])}<span class="flag">KR</span></h1><div class="statusline"><span class="badge">● {date(months[0])} ~ {date(latest)}</span><span>업데이트 {esc(D["updated"])}</span></div><div class="vtog"><button class="on" data-v="m">월별</button><button data-v="q">분기별</button></div></header>
+<main><a class="back" href="../">← 수출사무라이</a>{p1}{p3}{p2}{p4}<footer>{esc(CFG["footer"])}</footer></main>
 <script>{JS}</script><script>{LJS}</script></body></html>'''
 
 # 다음 업데이트용: 데이터와 생성기를 페이지 안에 base64로 같이 넣어 둠
