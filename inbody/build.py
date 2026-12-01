@@ -163,9 +163,9 @@ def qline(x, y1, y2):
     return f'<line x1="{x:.1f}" x2="{x:.1f}" y1="{y1:.1f}" y2="{y2:.1f}" stroke="{QCOL}" stroke-width="1" stroke-dasharray="3 4"/>'
 QEND = ("03", "06", "09", "12")
 
-def strip_bars(ms, v, est_m=None, W=1240, h=340, fs=14):
+def strip_bars(ms, v, est_m=None, W=1240, h=175, fs=14):
     """2018~최신을 한 줄로 쭉: 막대 위 세로 값 라벨, 아래 세로 날짜 라벨, 연도 구분선. 마우스 올리면 노랑+툴팁."""
-    L, R, T, B = 50, 8, 80, 78
+    L, R, T, B = 50, 8, 62, 78
     n = len(ms); pw = W - L - R; slot = pw / n; bw = slot * .74
     H = T + h + B
     hi, step = nice_max(max(v.values()))
@@ -192,8 +192,8 @@ def strip_bars(ms, v, est_m=None, W=1240, h=340, fs=14):
                  f'<text class="x" transform="translate({cx+4:.1f},{T+h+6}) rotate(-90)" text-anchor="end" font-size="11.5" fill="{YEL if est else "#d5dde5" if m[5:] in QEND else MUTED}" font-weight="{800 if est else 700 if m[5:] in QEND else 400}">{date(m)}{" E" if est else ""}</text></g>')
     return "<div class=\"rpc\">" + "".join(o) + "</svg></div>"
 
-def strip_yoy(ms, yv, est_m=None, W=1240, h=300, fs=13.5, lo=-100, hi=200):
-    L, R, T, B = 50, 8, 70, 78
+def strip_yoy(ms, yv, est_m=None, W=1240, h=150, fs=13.5, lo=-100, hi=200, xlab=False):
+    L, R, T, B = 50, 8, 46, (78 if xlab else 34)
     n = len(ms); pw = W - L - R; slot = pw / n
     H = T + h + B
     clamp = lambda val: max(lo, min(hi, val))
@@ -228,7 +228,7 @@ def strip_yoy(ms, yv, est_m=None, W=1240, h=300, fs=13.5, lo=-100, hi=200):
         else:
             tip, dot = f"{full(m)} · —", ""
         o.append(f'<g class="slot" data-tip="{esc(tip)}"><rect x="{x-slot/2:.1f}" y="{T-40}" width="{slot:.1f}" height="{h+40+B}" fill="transparent"/>{dot}{lab}'
-                 f'<text class="x" transform="translate({x+4:.1f},{T+h+6}) rotate(-90)" text-anchor="end" font-size="11.5" fill="{YEL if est else "#d5dde5" if m[5:] in QEND else MUTED}" font-weight="{800 if est else 700 if m[5:] in QEND else 400}">{date(m)}{" E" if est else ""}</text></g>')
+                 + ('' if not xlab else f'<text class="x" transform="translate({x+4:.1f},{T+h+6}) rotate(-90)" text-anchor="end" font-size="11.5" fill="{YEL if est else "#d5dde5" if m[5:] in QEND else MUTED}" font-weight="{800 if est else 700 if m[5:] in QEND else 400}">{date(m)}{" E" if est else ""}</text>') + '</g>')
     return "<div class=\"rpc\">" + "".join(o) + "</svg></div>"
 
 def series_block(name, vals_k, yoys, est_m=None, est_v=None, est_y=None):
@@ -244,8 +244,9 @@ def series_block(name, vals_k, yoys, est_m=None, est_v=None, est_y=None):
     bars_m = "".join(f'<div class="row rm">{bars_svg(by_year[y], v, top, W=360, n_slots=12, fs=14, cls="m", est_m=est_m, h=180)}</div>' for y in yrs)
     yoy_ms = [m for m in ms if m >= "2019-01"]
     yoy_m = "".join(f'<div class="row rm">{yoy_svg(by_year[y], yv, W=360, n_slots=12, fs=13.5, cls="m", est_m=est_m, h=160)}</div>' for y in yrs if any(yv.get(m) is not None for m in by_year[y]))
-    return (card(f"{name} 월별 수출액", "(단위: mil USD)", "", strip_bars(ms, v, est_m) + bars_m)
-            + card(f"{name} 수출 성장률", "(YoY)", "", strip_yoy(yoy_ms, yv, est_m) + yoy_m, "-100% ~ +200% 밖 값은 끝에 흰 테두리 점(라벨은 실제 값)"))
+    sub = f'<div class="subt"><b>{esc(name)} 수출 성장률</b><span>(YoY)</span></div>'
+    return card(f"{name} 월별 수출액", "(단위: mil USD)", "", strip_bars(ms, v, est_m) + bars_m + sub + strip_yoy(yoy_ms, yv, est_m) + yoy_m,
+                "YoY: -100% ~ +200% 밖 값은 끝에 흰 테두리 점(라벨은 실제 값)")
 
 
 # ---------- 분기별 (달력 분기, 3개월 다 찬 분기만) ----------
@@ -362,13 +363,13 @@ def quarter_block(name, vals_k, with_est=False):
     rows = [keys[i:i + 12] for i in range(0, len(keys), 12)]
     yrows = [ykeys[i:i + 12] for i in range(0, len(ykeys), 12)]
     top = max(qv[k] for k in keys)
-    bars = (f'<div class="rpc">{qchart(keys, qv, "bar", 1240, 16, "pc", 340, None, ek, note)}</div>'
+    bars = (f'<div class="rpc">{qchart(keys, qv, "bar", 1240, 16, "pc", 220, None, ek, note)}</div>'
             + "".join(f'<div class="row rm">{qchart(r, qv, "bar", 360, 12.5, "m", 180, top, ek, note)}</div>' for r in rows))
-    yoys = (f'<div class="rpc">{qchart(ykeys, qy, "yoy", 1240, 15.5, "pc", 300, None, ek, note)}</div>'
+    yoys = (f'<div class="rpc">{qchart(ykeys, qy, "yoy", 1240, 15.5, "pc", 170, None, ek, note)}</div>'
             + "".join(f'<div class="row rm">{qchart(r, qy, "yoy", 360, 12.5, "m", 160, None, ek, note)}</div>' for r in yrows))
     en = f" · 점선 = {qlabel(ek)} 예상({note}, 자체 추정 중간값, 회사 공식 수치 아님)" if ek else ""
-    return (card(f"{name} 분기 수출액", "(단위: mil USD)", "", bars, en.lstrip(" ·") if ek else "")
-            + card(f"{name} 분기 수출 성장률", "(YoY)", "", yoys, "-50% ~ +150% 밖 값은 끝에 흰 테두리 점(라벨은 실제 값)" + en))
+    sub = f'<div class="subt"><b>{esc(name)} 분기 수출 성장률</b><span>(YoY)</span></div>'
+    return card(f"{name} 분기 수출액", "(단위: mil USD)", "", bars + sub + yoys, "YoY: -50% ~ +150% 밖 값은 끝에 흰 테두리 점(라벨은 실제 값)" + en)
 
 # ---------- 패널 1: 인바디 ----------
 p1 = f'''<section class="panel"><div class="eyebrow">{esc(CFG["eyebrow1"])}</div><h2>{esc(CFG["h2_1"])}</h2>
@@ -509,29 +510,30 @@ CSS = """:root{color-scheme:dark;--bg:#0f1419;--panel:#161d25;--line:#2a3542;--m
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:#fff;font-family:'42dot Sans',sans-serif;font-size:19px;line-height:1.55}
 a{color:var(--muted);text-decoration:none}
 header,main{max-width:1720px;margin:auto;padding:0 28px}
-header{padding-top:30px;padding-bottom:20px;border-bottom:1px solid var(--line);margin-bottom:22px}
+header{padding-top:10px;padding-bottom:6px;margin-bottom:0}
 .brandline{display:flex;justify-content:space-between;font-size:15px;letter-spacing:.08em;color:var(--muted)}
-h1{font-size:48px;line-height:1.25;letter-spacing:-1.5px;margin:18px 0 8px;display:flex;align-items:center;gap:16px}
+h1{font-size:38px;line-height:1.2;letter-spacing:-1.2px;margin:6px 0 4px;display:flex;align-items:center;gap:14px}
 .flag{font-size:17px;color:var(--bg);background:var(--yellow);padding:4px 10px}
 .statusline{display:flex;gap:18px;flex-wrap:wrap;color:var(--muted);font-size:17px}.badge{color:var(--yellow);font-weight:700}
-.panel{background:var(--panel);border:1px solid var(--line);padding:26px 26px 18px;margin-bottom:24px}
-.eyebrow{color:var(--muted);font-size:17px;margin-bottom:4px}
-.panel h2{font-size:34px;letter-spacing:-1px;margin:0 0 6px;border-left:5px solid var(--yellow);padding-left:14px}
-.ccard{background:#121921;border:1px solid var(--line);padding:18px 16px 10px;margin-top:18px}
+.panel{background:var(--panel);border:1px solid var(--line);padding:18px 22px 14px;margin-bottom:24px}
+.eyebrow{color:var(--muted);font-size:15px;margin-bottom:2px}
+.panel h2{font-size:26px;letter-spacing:-1px;margin:0 0 2px;border-left:5px solid var(--yellow);padding-left:14px}
+.ccard{background:#121921;border:1px solid var(--line);padding:12px 14px 6px;margin-top:12px}
 .ctitle{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:6px}
-.ctitle b{font-size:26px;font-weight:800}.cunit{color:var(--muted);font-size:19px}
+.ctitle b{font-size:23px;font-weight:800}.cunit{color:var(--muted);font-size:19px}
 .cbadge{border:1px solid #3d6a99;color:#8cc0f0;font-size:16px;font-weight:700;padding:2px 10px;border-radius:4px}
 .row{border-bottom:1px dashed #233040;padding:6px 0}.row:last-child{border-bottom:0}
 .row svg{display:block;width:100%;height:auto;font-family:inherit}.row svg text{font-family:inherit}
 .rm{display:none}
 .ccard rect.bar:hover{fill:var(--yellow)}.slot{cursor:pointer}.slot:hover .b{fill:var(--yellow)}.slot:hover .v,.slot:hover .x{fill:var(--yellow)}.slot:hover .d{fill:var(--yellow);r:6px}.slot:hover rect[fill=transparent]{fill:#ffffff0d}
 .cnote{color:var(--muted);font-size:16px;margin-top:8px}
-.vsticky{position:sticky;top:0;z-index:30;background:rgba(15,20,25,.95);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border-bottom:1px solid var(--line);margin:-22px 0 22px}
-.vsticky .vbar{max-width:1720px;margin:auto;padding:12px 28px}
+.vsticky{position:sticky;top:0;z-index:30;background:rgba(15,20,25,.95);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border-bottom:1px solid var(--line);margin:0 0 14px}
+.vsticky h1{font-size:32px;margin:0}.vsticky .statusline{font-size:16px}.vsp{flex:1}.subt{display:flex;align-items:center;gap:10px;margin:4px 0 0}.subt b{font-size:19px;font-weight:800}.subt span{color:var(--muted);font-size:16px}
+.vsticky .vbar{max-width:1720px;margin:auto;padding:8px 28px}
 .vbar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:14px 0 4px}
 .vlab{font-size:18px;font-weight:800;color:var(--yellow);letter-spacing:.02em}
 .vhint{font-size:16px;color:var(--muted)}
-.vtog{display:flex;gap:0;border:2px solid var(--yellow)}.vtog button{background:transparent;color:#fff;border:0;padding:11px 34px;font-size:21px;font-weight:800;font-family:inherit;cursor:pointer}.vtog button:not(.on):hover{background:#1b232c;color:var(--yellow)}.vtog button.on{background:var(--yellow);color:#0f1419;border-color:var(--yellow)}body.q .vm{display:none}body:not(.q) .vq{display:none}.lg{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}.lgi,.lgall,.lgnone{background:var(--bg);color:#fff;border:1px solid var(--line);padding:8px 14px;font-size:18px;font-family:inherit;cursor:pointer;display:flex;align-items:center;gap:7px}.lgi i{width:14px;height:14px;display:inline-block;border-radius:2px}.lgi.off{opacity:.35;text-decoration:line-through}.lgall,.lgnone{color:var(--muted);font-size:14px}.lc{min-height:300px}.lc text.pl{paint-order:stroke;stroke:#121921;stroke-width:4px;stroke-linejoin:round}.ltip{position:absolute;display:none;pointer-events:none;background:#fff;color:#0f1419;padding:12px 14px;font-size:17px;min-width:190px;box-shadow:0 4px 20px #0009;z-index:5}.ltip b{display:block;margin-bottom:4px}.ltip div{display:flex;align-items:center;gap:6px;line-height:1.5}.ltip i{width:10px;height:10px;display:inline-block;border-radius:2px}.ltip span{margin-left:auto;padding-left:14px;font-weight:700}.back{display:inline-block;color:#9aa7b4;font-size:16px;font-weight:700;text-decoration:none;margin:0 0 6px}.back:hover{color:#FFCB05}.steps{margin:18px 0 4px;padding-left:26px;font-size:19px;line-height:1.9}.steps b{color:#fff}.steps b.o{color:#ED7D31}.steps b.y{color:#FFCB05}#sec-mech svg.m{display:none}.chips{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0 0}
+.vtog{display:flex;gap:0;border:2px solid var(--yellow)}.vtog button{background:transparent;color:#fff;border:0;padding:8px 30px;font-size:20px;font-weight:800;font-family:inherit;cursor:pointer}.vtog button:not(.on):hover{background:#1b232c;color:var(--yellow)}.vtog button.on{background:var(--yellow);color:#0f1419;border-color:var(--yellow)}body.q .vm{display:none}body:not(.q) .vq{display:none}.lg{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}.lgi,.lgall,.lgnone{background:var(--bg);color:#fff;border:1px solid var(--line);padding:8px 14px;font-size:18px;font-family:inherit;cursor:pointer;display:flex;align-items:center;gap:7px}.lgi i{width:14px;height:14px;display:inline-block;border-radius:2px}.lgi.off{opacity:.35;text-decoration:line-through}.lgall,.lgnone{color:var(--muted);font-size:14px}.lc{min-height:300px}.lc text.pl{paint-order:stroke;stroke:#121921;stroke-width:4px;stroke-linejoin:round}.ltip{position:absolute;display:none;pointer-events:none;background:#fff;color:#0f1419;padding:12px 14px;font-size:17px;min-width:190px;box-shadow:0 4px 20px #0009;z-index:5}.ltip b{display:block;margin-bottom:4px}.ltip div{display:flex;align-items:center;gap:6px;line-height:1.5}.ltip i{width:10px;height:10px;display:inline-block;border-radius:2px}.ltip span{margin-left:auto;padding-left:14px;font-weight:700}.back{display:inline-block;color:#9aa7b4;font-size:15px;font-weight:700;text-decoration:none;letter-spacing:0}.back:hover{color:#FFCB05}.steps{margin:18px 0 4px;padding-left:26px;font-size:19px;line-height:1.9}.steps b{color:#fff}.steps b.o{color:#ED7D31}.steps b.y{color:#FFCB05}#sec-mech svg.m{display:none}.chips{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0 0}
 .chip{background:var(--bg);color:#fff;border:1px solid var(--line);padding:10px 18px;font-size:18px;font-family:inherit;cursor:pointer}
 .chip.on{border-color:var(--yellow);color:var(--yellow);font-weight:800}
 footer{color:var(--muted);padding:18px 0 40px;font-size:15px}
@@ -539,7 +541,7 @@ footer{color:var(--muted);padding:18px 0 40px;font-size:15px}
 @media(max-width:900px){header,main{padding:0 16px}h1{font-size:40px}.panel{padding:20px 14px}}
 @media(max-width:600px){
  .lgi,.lgall,.lgnone{padding:6px 9px;font-size:14px}.ltip{font-size:13px;min-width:140px}
- header,main{padding:0 10px}.vsticky .vbar{padding:8px 10px;gap:10px}.vtog button{padding:9px 22px;font-size:17px}.vlab{font-size:15px}.vhint{font-size:13px}header{padding-top:20px}h1{font-size:32px}.brandline{font-size:12px}.statusline{font-size:15px}
+ header,main{padding:0 10px}.vsticky{position:static}.vsticky h1{font-size:22px;width:100%}.vsticky .statusline{font-size:12px}.vsp{display:none}.vsticky .vbar{padding:8px 10px;gap:10px}.vtog button{padding:9px 22px;font-size:17px}.vlab{font-size:15px}.vhint{font-size:13px}header{padding-top:20px}h1{font-size:32px}.brandline{font-size:12px}.statusline{font-size:15px}
  .panel{padding:16px 8px}.panel h2{font-size:26px}.eyebrow{font-size:14px}
  .ccard{padding:12px 6px 8px}.ctitle b{font-size:20px}.cunit{font-size:15px}.cbadge{font-size:13px}
  .rpc{display:none}.rm{display:block}
@@ -557,8 +559,8 @@ LJS = 'function LC(root,CD,CV){const on={};CD.names.forEach(n=>on[n]=!CD.off.inc
 
 page = f'''<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{esc(CFG["title"])}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=42dot+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet"><style>{CSS}</style></head><body>
-<header><div class="brandline"><span>WISDOM / KOREA TRADE</span><a href="https://tradedata.go.kr/cts/index.do" target="_blank" rel="noopener">관세청 수출입무역통계 ↗</a></div><h1>{esc(CFG["title"])}<span class="flag">KR</span></h1><div class="statusline"><span class="badge">● {date(months[0])} ~ {date(latest)}</span><span>업데이트 {esc(D["updated"])}</span></div></header><div class="vsticky"><div class="vbar"><span class="vlab">보기</span><div class="vtog"><button class="on" data-v="m">월별</button><button data-v="q">분기별</button></div><span class="vhint">눌러서 월별 ↔ 분기별 전환</span></div></div>
-<main><a class="back" href="../">← 수출사무라이</a>{p1}{p3}{p2}{p4}<footer>{esc(CFG["footer"])}</footer></main>
+<header><div class="brandline"><a class="back" href="../">← 수출사무라이</a><a href="https://tradedata.go.kr/cts/index.do" target="_blank" rel="noopener">관세청 수출입무역통계 ↗</a></div></header><div class="vsticky"><div class="vbar"><h1>{esc(CFG["title"])}<span class="flag">KR</span></h1><div class="statusline"><span class="badge">● {date(months[0])} ~ {date(latest)}</span><span>업데이트 {esc(D["updated"])}</span></div><span class="vsp"></span><span class="vlab">보기</span><div class="vtog"><button class="on" data-v="m">월별</button><button data-v="q">분기별</button></div></div></div>
+<main>{p1}{p3}{p2}{p4}<footer>{esc(CFG["footer"])}</footer></main>
 <script>{JS}</script><script>{LJS}</script></body></html>'''
 
 # 다음 업데이트용: 데이터와 생성기를 페이지 안에 base64로 같이 넣어 둠
