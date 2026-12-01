@@ -127,7 +127,8 @@ def yoy_svg(ms, vals, *, W, n_slots, fs, cls, est_m=None, lo=-100, hi=200, h=200
     clamp = lambda v: max(lo, min(hi, v))
     y = lambda v: T + ph - ph * (clamp(v) - lo) / (hi - lo)
     o = [f'<svg class="{cls}" viewBox="0 0 {W} {H}" width="100%" role="img">']
-    for t in range(lo, hi + 1, 50 if cls == "pc" else 100):
+    _st = (20 if hi - lo <= 160 else 40) * (1 if cls == "pc" else 2)
+    for t in [t for t in range(lo, hi + 1, 20) if t % _st == 0]:
         o.append(f'<line x1="{L}" x2="{W-R}" y1="{y(t):.1f}" y2="{y(t):.1f}" stroke="{"#5f6b77" if t == 0 else GRID}"/><text x="{L-6}" y="{y(t)+4:.1f}" text-anchor="end" font-size="{fs*.85:.1f}" fill="{MUTED}">{t}%</text>')
     pts = [(L + slot * (i + .5), m, vals.get(m)) for i, m in enumerate(ms)]
     seg = [(x, y(v)) for x, m, v in pts if v is not None and m != est_m]
@@ -194,15 +195,30 @@ def strip_bars(ms, v, est_m=None, W=1240, h=175, fs=14):
                  f'<text class="x" transform="translate({cx+4:.1f},{T+h+6}) rotate(-90)" text-anchor="end" font-size="11.5" fill="{YEL if est else "#d5dde5" if m[5:] in QEND else MUTED}" font-weight="{800 if est else 700 if m[5:] in QEND else 400}">{date(m)}{" E" if est else ""}</text></g>')
     return "<div class=\"rpc\">" + "".join(o) + "</svg></div>"
 
-def strip_yoy(ms, yv, est_m=None, W=1240, h=150, fs=13.5, lo=-100, hi=200, xlab=False):
-    L, R, T, B = 50, 8, 46, (78 if xlab else 34)
+def yrange(vals):
+    """YoY 축: 극단값(상·하위 10%)은 버리고 실제로 보는 구간만 넓게. 20% 단위, 0 포함."""
+    import math
+    v = sorted(x for x in vals if x is not None)
+    if not v: return -20, 60, 20
+    q = lambda p: v[min(len(v) - 1, max(0, int(round(p * (len(v) - 1)))))]
+    lo = min(-20, math.floor(q(.04) / 20) * 20)
+    hi = max(60, math.ceil(q(.92) / 20) * 20)
+    step = 20 if hi - lo <= 160 else 40
+    return lo, hi, step
+
+def strip_yoy(ms, yv, est_m=None, W=1240, h=150, fs=14, lo=None, hi=None, xlab=False):
+    """월별 YoY: 중요 구간만 확대(밖은 끝에 ▲▼), 값 라벨은 분기 끝달·최신만 가로로(나머지는 마우스 올리면)."""
+    if lo is None: lo, hi, step = yrange([yv.get(m) for m in ms])
+    else: step = 20
+    L, R, T, B = 50, 8, 46, (78 if xlab else 30)
     n = len(ms); pw = W - L - R; slot = pw / n
     H = T + h + B
     clamp = lambda val: max(lo, min(hi, val))
     y = lambda val: T + h - h * (clamp(val) - lo) / (hi - lo)
     o = [f'<svg class="pc strip" viewBox="0 0 {W} {H}" width="100%" role="img">']
-    for t in range(lo, hi + 1, 50):
-        o.append(f'<line x1="{L}" x2="{W-R}" y1="{y(t):.1f}" y2="{y(t):.1f}" stroke="{"#5f6b77" if t == 0 else GRID}"/><text x="{L-6}" y="{y(t)+4:.1f}" text-anchor="end" font-size="14" fill="{MUTED}">{t}%</text>')
+    o.append(f'<rect x="{L}" y="{y(0):.1f}" width="{pw:.1f}" height="{y(lo)-y(0):.1f}" fill="#ED7D31" fill-opacity=".07"/>')
+    for t in range(lo, hi + 1, step):
+        o.append(f'<line x1="{L}" x2="{W-R}" y1="{y(t):.1f}" y2="{y(t):.1f}" stroke="{"#7d8a97" if t == 0 else GRID}" stroke-width="{1.4 if t == 0 else 1}"/><text x="{L-6}" y="{y(t)+4:.1f}" text-anchor="end" font-size="14" fill="{"#fff" if t == 0 else MUTED}">{t}%</text>')
     for i, m in enumerate(ms):
         x0 = L + slot * i
         if m[5:] == "01":
@@ -211,24 +227,33 @@ def strip_yoy(ms, yv, est_m=None, W=1240, h=150, fs=13.5, lo=-100, hi=200, xlab=
         elif m[5:] in ("04", "07", "10"): o.append(qline(x0, T - 30, T + h))
     pts = [(L + slot * (i + .5), m, yv.get(m)) for i, m in enumerate(ms)]
     act = [(x, y(val)) for x, m, val in pts if val is not None and m != est_m]
-    o.append(f'<polyline fill="none" stroke="{LB}" stroke-width="2.2" points="{" ".join(f"{a:.1f},{b:.1f}" for a, b in act)}"/>')
+    o.append(f'<polyline fill="none" stroke="{LB}" stroke-width="2.2" stroke-linejoin="round" points="{" ".join(f"{a:.1f},{b:.1f}" for a, b in act)}"/>')
     real = [(x, m, val) for x, m, val in pts if val is not None]
     if est_m and len(real) > 1 and real[-1][1] == est_m:
         (x1, _, v1), (x2, _, v2) = real[-2], real[-1]
         o.append(f'<line x1="{x1:.1f}" y1="{y(v1):.1f}" x2="{x2:.1f}" y2="{y(v2):.1f}" stroke="{YEL}" stroke-width="2" stroke-dasharray="4 3"/>')
-    for i, (x, m, val) in enumerate(pts):
+    last_real = [m for _, m, v in real if m != est_m][-1:] or [None]
+    for j, (x, m, val) in enumerate(pts):
         est = m == est_m
-        lab = ""
+        dot = lab = ""
         if val is not None:
             tip = f"{full(m)}{' 예상' if est else ''} · {fmt(val)}%"
             out = val != clamp(val)
-            dot = f'<circle class="d" cx="{x:.1f}" cy="{y(val):.1f}" r="3.4" fill="{"#161d25" if est else LB}" stroke="{YEL if est else "#fff" if out else "none"}" stroke-width="1.6"/>'
-            if val >= 0:
-                lab = f'<text class="v" transform="translate({x+fs*.36:.1f},{y(val)-6:.1f}) rotate(-90)" font-size="{fs}" font-weight="700" fill="{YEL if est else LB}">{fmt(val)}%</text>'
+            key = est or m == last_real[0] or m[5:] in QEND
+            col = YEL if (est or m == last_real[0]) else ("#ED7D31" if val < 0 else LB)
+            if out:   # 축 밖: 끝에 삼각형
+                yy = y(val); up = val > hi
+                dot = f'<path d="M{x-5:.1f},{yy + (4 if up else -4):.1f} L{x+5:.1f},{yy + (4 if up else -4):.1f} L{x:.1f},{yy - (5 if up else -5):.1f}Z" fill="#fff"/>'
             else:
-                lab = f'<text class="v" transform="translate({x+fs*.36:.1f},{y(val)+6:.1f}) rotate(-90)" text-anchor="end" font-size="{fs}" font-weight="700" fill="{YEL if est else "#ED7D31"}">{fmt(val)}%</text>'
+                dot = f'<circle class="d" cx="{x:.1f}" cy="{y(val):.1f}" r="{4.2 if key else 2.6}" fill="{"#161d25" if est else col if key else LB}" stroke="{YEL if est else "none"}" stroke-width="1.8"/>'
+            if key:
+                nb = [v for k2 in (j - 1, j + 1) if 0 <= k2 < len(pts) and (v := pts[k2][2]) is not None]
+                below = (val < 0) or (nb and val < min(nb) and val < hi)
+                if out: below = val < lo
+                ty = y(val) + (fs + 6 if below else -8)
+                lab = f'<text class="v" x="{x:.1f}" y="{ty:.1f}" text-anchor="middle" font-size="{fs if key else fs*.85:.1f}" font-weight="{800 if key else 600}" fill="{col if key else "#9aa7b4"}" paint-order="stroke" stroke="#121921" stroke-width="3">{fmt(val)}%</text>'
         else:
-            tip, dot = f"{full(m)} · —", ""
+            tip = f"{full(m)} · —"
         o.append(f'<g class="slot" data-tip="{esc(tip)}"><rect x="{x-slot/2:.1f}" y="{T-40}" width="{slot:.1f}" height="{h+40+B}" fill="transparent"/>{dot}{lab}'
                  + ('' if not xlab else f'<text class="x" transform="translate({x+4:.1f},{T+h+6}) rotate(-90)" text-anchor="end" font-size="11.5" fill="{YEL if est else "#d5dde5" if m[5:] in QEND else MUTED}" font-weight="{800 if est else 700 if m[5:] in QEND else 400}">{date(m)}{" E" if est else ""}</text>') + '</g>')
     return "<div class=\"rpc\">" + "".join(o) + "</svg></div>"
@@ -245,10 +270,11 @@ def series_block(name, vals_k, yoys, est_m=None, est_v=None, est_y=None):
     yrs = sorted(by_year)
     bars_m = "".join(f'<div class="row rm">{bars_svg(by_year[y], v, top, W=360, n_slots=12, fs=14, cls="m", est_m=est_m, h=180)}</div>' for y in yrs)
     yoy_ms = [m for m in ms if m >= "2019-01"]
-    yoy_m = "".join(f'<div class="row rm">{yoy_svg(by_year[y], yv, W=360, n_slots=12, fs=13.5, cls="m", est_m=est_m, h=160)}</div>' for y in yrs if any(yv.get(m) is not None for m in by_year[y]))
+    ylo, yhi, _ = yrange([yv.get(m) for m in ms if m >= "2019-01"])
+    yoy_m = "".join(f'<div class="row rm">{yoy_svg(by_year[y], yv, W=360, n_slots=12, fs=13.5, cls="m", est_m=est_m, lo=ylo, hi=yhi, h=160)}</div>' for y in yrs if any(yv.get(m) is not None for m in by_year[y]))
     sub = f'<div class="subt"><b>{esc(name)} 수출 성장률</b><span>(YoY)</span></div>'
     return card(f"{name} 월별 수출액", "(단위: mil USD)", "", strip_bars(ms, v, est_m) + bars_m + sub + strip_yoy(yoy_ms, yv, est_m) + yoy_m,
-                "YoY: -100% ~ +200% 밖 값은 끝에 흰 테두리 점(라벨은 실제 값)")
+                f"YoY: 자주 나오는 {ylo}% ~ +{yhi}% 구간만 크게 · 밖은 끝에 ▲▼(옆 숫자는 실제 값) · 숫자는 분기 끝달(3·6·9·12월)과 최신만, 나머지는 마우스 올리면")
 
 
 # ---------- 분기별 (달력 분기, 3개월 다 찬 분기만) ----------
@@ -306,8 +332,8 @@ def qchart(keys, vals, kind, W, fs, cls, h, top=None, est_k=None, est_note=""):
         ticks = []; t = 0
         while t <= hi + 1e-9: ticks.append(t); t += step
     else:
-        lo, hi = -50, 150
-        ticks = list(range(lo, hi + 1, 50))
+        lo, hi, st_ = yrange([vals[k] for k in keys])
+        ticks = [t for t in range(lo, hi + 1, 20) if t % (st_ * (1 if cls == "pc" else 2)) == 0]
     clamp = lambda v: max(lo, min(hi, v))
     y = lambda v: T + h - h * (clamp(v) - lo) / (hi - lo)
     o = [f'<svg class="{cls}" viewBox="0 0 {W} {H}" width="100%" role="img">']
@@ -371,7 +397,7 @@ def quarter_block(name, vals_k, with_est=False):
             + "".join(f'<div class="row rm">{qchart(r, qy, "yoy", 360, 12.5, "m", 160, None, ek, note)}</div>' for r in yrows))
     en = f" · 점선 = {qlabel(ek)} 예상({note}, 자체 추정 중간값, 회사 공식 수치 아님)" if ek else ""
     sub = f'<div class="subt"><b>{esc(name)} 분기 수출 성장률</b><span>(YoY)</span></div>'
-    return card(f"{name} 분기 수출액", "(단위: mil USD)", "", bars + sub + yoys, "YoY: -50% ~ +150% 밖 값은 끝에 흰 테두리 점(라벨은 실제 값)" + en)
+    return card(f"{name} 분기 수출액", "(단위: mil USD)", "", bars + sub + yoys, "YoY: 밖 값은 축 끝에 흰 테두리 점(라벨은 실제 값)" + en)
 
 # ---------- 패널 1: 인바디 ----------
 p1 = f'''<section class="panel"><div class="eyebrow">{esc(CFG["eyebrow1"])}</div><h2>{esc(CFG["h2_1"])}</h2>
