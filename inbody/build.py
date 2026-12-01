@@ -67,6 +67,7 @@ _e = estimate_next()
 EST_M, EST_V = (_e if _e else (None, None))
 
 # ---------- 차트 ----------
+UNIT, DIV, WORD = "mil USD", 1000, "수출"   # 본인 엑셀 지표(억원) 그릴 땐 잠깐 바꿈
 BLUE, YEL, LB, GRID, MUTED = "#5B9BD5", "#FFCB05", "#6FA8DC", "#2a3542", "#9aa7b4"
 
 def nice_max(v):
@@ -104,7 +105,7 @@ def bars_svg(ms, vals, top, *, W, n_slots, fs, cls, est_m=None, h=230):
         v = vals.get(m)
         est = m == est_m
         if v is not None:
-            tip = f"{full(m)}{' 예상' if est else ''} · {fv(v)} mil USD"
+            tip = f"{full(m)}{' 예상' if est else ''} · {fv(v)} {UNIT}"
             if est:
                 o.append(f'<rect x="{cx-bw/2:.1f}" y="{y(v):.1f}" width="{bw:.1f}" height="{max(1,y(0)-y(v)):.1f}" fill="{YEL}" fill-opacity=".18" stroke="{YEL}" stroke-width="2" stroke-dasharray="5 3" data-k="{m}" data-tip="{esc(tip)}"><title>{esc(tip)}</title></rect>')
             else:
@@ -187,7 +188,7 @@ def strip_bars(ms, v, est_m=None, W=1240, h=175, fs=14):
         val = v.get(m)
         if val is None: continue
         est = m == est_m
-        tip = f"{full(m)}{' 예상' if est else ''} · {fv(val)} mil USD"
+        tip = f"{full(m)}{' 예상' if est else ''} · {fv(val)} {UNIT}"
         bar = (f'<rect x="{cx-bw/2:.1f}" y="{y(val):.1f}" width="{bw:.1f}" height="{max(1,y(0)-y(val)):.1f}" fill="{YEL}" fill-opacity=".2" stroke="{YEL}" stroke-width="1.5" stroke-dasharray="4 2"/>' if est
                else f'<rect class="b" x="{cx-bw/2:.1f}" y="{y(val):.1f}" width="{bw:.1f}" height="{max(1,y(0)-y(val)):.1f}" fill="{BLUE}"/>')
         o.append(f'<g class="slot" data-k="{m}" data-tip="{esc(tip)}"><rect x="{x0:.1f}" y="{T-40}" width="{slot:.1f}" height="{h+40+B}" fill="transparent"/>{bar}'
@@ -258,9 +259,9 @@ def strip_yoy(ms, yv, est_m=None, W=1240, h=150, fs=14, lo=None, hi=None, xlab=F
 def series_block(name, vals_k, yoys, est_m=None, est_v=None, est_y=None):
     """vals_k: dict m->천 달러. PC: 2018~최신 한 줄로 쭉, 폰: 1년씩 줄."""
     ms = [m for m in months if m >= "2019-01"] + ([est_m] if est_m else [])
-    v = {m: vals_k[m] / 1000 for m in months if m in vals_k}
+    v = {m: vals_k[m] / DIV for m in months if m in vals_k}
     yv = {m: yoys.get(m) for m in months}
-    if est_m: v[est_m] = est_v / 1000; yv[est_m] = est_y
+    if est_m: v[est_m] = est_v / DIV; yv[est_m] = est_y
     top = max(v.values())
     by_year = {}
     for m in ms: by_year.setdefault(m[:4], []).append(m)
@@ -269,8 +270,8 @@ def series_block(name, vals_k, yoys, est_m=None, est_v=None, est_y=None):
     yoy_ms = [m for m in ms if m >= "2019-01"]
     ylo, yhi, _ = yrange([yv.get(m) for m in ms if m >= "2019-01"])
     yoy_m = "".join(f'<div class="row rm">{yoy_svg(by_year[y], yv, W=360, n_slots=12, fs=13.5, cls="m", est_m=est_m, lo=ylo, hi=yhi, h=160)}</div>' for y in yrs if any(yv.get(m) is not None for m in by_year[y]))
-    sub = f'<div class="subt"><b>{esc(name)} 수출 성장률</b><span>(YoY)</span></div>'
-    return card(f"{name} 월별 수출액", "(단위: mil USD)", "", strip_bars(ms, v, est_m) + bars_m + sub + strip_yoy(yoy_ms, yv, est_m) + yoy_m,
+    sub = f'<div class="subt"><b>{esc(name)} {WORD + " " if WORD == "수출" else ""}성장률</b><span>(YoY)</span></div>'
+    return card(f"{name} 월별 {WORD}액" if WORD == "수출" else f"{name} 월별 금액", f"(단위: {UNIT})", "", strip_bars(ms, v, est_m) + bars_m + sub + strip_yoy(yoy_ms, yv, est_m) + yoy_m,
                 f"YoY: {ylo}% ~ +{yhi}% 구간만 크게 · 밖은 끝에 ▲▼(옆 숫자는 실제 값) · 숫자는 분기 끝달(3·6·9·12월)과 최신만, 나머지는 마우스 올리면")
 
 
@@ -353,7 +354,7 @@ def qchart(keys, vals, kind, W, fs, cls, h, top=None, est_k=None, est_note=""):
         inner = ""
         if v is not None:
             if kind == "bar":
-                tip = f"{k[0]}년 {k[1]}분기{' 예상' if est else ''} · {fv(v)} mil USD{(' (' + est_note + ')') if est else ''}"
+                tip = f"{k[0]}년 {k[1]}분기{' 예상' if est else ''} · {fv(v)} {UNIT}{(' (' + est_note + ')') if est else ''}"
                 inner = ((f'<rect x="{x-bw/2:.1f}" y="{y(v):.1f}" width="{bw:.1f}" height="{max(1,y(0)-y(v)):.1f}" fill="{YEL}" fill-opacity=".18" stroke="{YEL}" stroke-width="2" stroke-dasharray="5 3"/>' if est
                           else f'<rect class="b" x="{x-bw/2:.1f}" y="{y(v):.1f}" width="{bw:.1f}" height="{max(1,y(0)-y(v)):.1f}" fill="{BLUE}"/>')
                          + f'<text class="v" x="{x:.1f}" y="{y(v)-6:.1f}" text-anchor="middle" font-size="{fs}" font-weight="700" fill="{YEL if est else "#fff"}">{fv(v)}</text>')
@@ -373,14 +374,14 @@ def qchart(keys, vals, kind, W, fs, cls, h, top=None, est_k=None, est_note=""):
 def quarter_block(name, vals_k, with_est=False):
     q = quarters_of(vals_k)
     keys = sorted(q)
-    qv = {k: q[k] / 1000 for k in keys}                       # 백만 달러
+    qv = {k: q[k] / DIV for k in keys}                       # 백만 달러
     qy = {k: chg(q[k], q.get((k[0] - 1, k[1]))) for k in keys}
     ek, note = None, ""
     if with_est:
         e = estimate_quarter(vals_k)
         if e:
             ek, ev, nh, lyq = e
-            keys = keys + [ek]; qv[ek] = ev / 1000; qy[ek] = chg(ev, lyq)
+            keys = keys + [ek]; qv[ek] = ev / DIV; qy[ek] = chg(ev, lyq)
             fm = (ek[1] - 1) * 3 + 1
             note = f"{'·'.join(str(m) for m in range(fm, fm + nh))}월 실적 + {'·'.join(str(m) for m in range(fm + nh, fm + 3))}월 계절성 추정"
     ykeys = [k for k in keys if qy[k] is not None]
@@ -393,8 +394,53 @@ def quarter_block(name, vals_k, with_est=False):
     yoys = (f'<div class="rpc">{qchart(ykeys, qy, "yoy", 1240, 15.5, "pc", 170, None, ek, note)}</div>'
             + "".join(f'<div class="row rm">{qchart(r, qy, "yoy", 360, 12.5, "m", 160, None, ek, note)}</div>' for r in yrows))
     en = f" · 점선 = {qlabel(ek)} 예상({note}, 자체 추정 중간값, 회사 공식 수치 아님)" if ek else ""
-    sub = f'<div class="subt"><b>{esc(name)} 분기 수출 성장률</b><span>(YoY)</span></div>'
-    return card(f"{name} 분기 수출액", "(단위: mil USD)", "", bars + sub + yoys, "YoY: 밖 값은 축 끝에 흰 테두리 점(라벨은 실제 값)" + en)
+    sub = f'<div class="subt"><b>{esc(name)} 분기 {WORD + " " if WORD == "수출" else ""}성장률</b><span>(YoY)</span></div>'
+    return card(f"{name} 분기 {WORD}액" if WORD == "수출" else f"{name} 분기 금액", f"(단위: {UNIT})", "", bars + sub + yoys, "YoY: 밖 값은 축 끝에 흰 테두리 점(라벨은 실제 값)" + en)
+
+# ---------- 패널 U: 본인 엑셀 지표(억원, 사용자 제공) — 있을 때만 ----------
+pU = ""
+UM = D.get("user_m")
+if UM:
+    _RM2, _RL2, _RY2 = months, latest, years
+    _all = sorted(set().union(*[set(v) for v in UM.values()]))
+    months = _all; latest = months[-1]; years = list(range(int(months[0][:4]), int(latest[:4]) + 1))
+    USER_LATEST = latest
+    UNIT, DIV, WORD = "억원", 1, "금액"
+    blocks = ""
+    for nm in UM:
+        vk = UM[nm]
+        yy = {m: chg(vk.get(m), vk.get(prior(m))) for m in months}
+        blocks += f'<div class="vm">{series_block(nm, vk, yy)}</div><div class="vq">{quarter_block(nm, vk, with_est=True)}</div>'
+    UNIT, DIV, WORD = "mil USD", 1000, "수출"
+    months, latest, years = _RM2, _RL2, _RY2
+    UQ = D.get("user_q", [])
+    cmp_html = ""
+    for blk in UQ:
+        labs = blk["lab"]
+        def _ql(l):
+            y, q = l[:4], l[5]
+            return f"{q}Q{y[2:]}" + ("E" if "예상" in l else "")
+        names = [s_["n"] for s_ in blk["s"]]
+        ser = {s_["n"]: s_["v"] for s_ in blk["s"]}
+        yo = {n: [None if i < 4 or not ser[n][i - 4] or ser[n][i] is None else round((ser[n][i] / ser[n][i - 4] - 1) * 100) for i in range(len(labs))] for n in names}
+        q = {"x": [_ql(l) for l in labs], "yr": [l[:4] if l[5] == "1" else "" for l in labs],
+             "full": [f"{l[:4]}년 {l[5]}분기" + (" 예상" if "예상" in l else "") for l in labs],
+             "unit": "억 원", "div": 1, "dg": 0, "cap": [-20, 80], "s": ser, "y": yo}
+        CDu = {"q": q, "m": q, "names": names, "col": {s_["n"]: s_["c"] for s_ in blk["s"]}, "off": []}
+        lg = '<div class="lg">' + "".join(f'<button class="lgi" data-n="{esc(n)}"><i style="background:{CDu["col"][n]}"></i>{esc(n)}</button>' for n in names) + "</div>"
+        cmp_html += (f'<div class="ccard" data-lc="{esc(json.dumps(CDu, ensure_ascii=False))}"><div class="ctitle"><b>{esc(blk["title"])}</b><span class="cunit">(단위: 억 원, 분기)</span></div>{lg}'
+                     f'<div class="lc" data-k="val" data-hq="300"></div><div class="subt"><b>분기 YoY</b><span>(%)</span></div><div class="lc" data-k="yoy" data-hq="210" data-nx="1"></div>'
+                     f'<div class="cnote">{esc(blk.get("note", ""))}</div></div>')
+    est = D.get("user_est")
+    est_html = ""
+    if est:
+        est_html = ('<div class="ccard"><div class="ctitle"><b>' + esc(est["title"]) + '</b><span class="cunit">(단위: 억 원)</span></div><div class="tw"><table class="et"><tr>'
+                    + "".join(f"<th>{esc(h)}</th>" for h in est["head"]) + "</tr>"
+                    + "".join("<tr>" + "".join(f"<td>{esc(c)}</td>" for c in r) + "</tr>" for r in est["rows"]) + "</table></div></div>")
+    pU = f'''<section class="panel" id="sec-user"><div class="eyebrow">{esc(D.get("user_eyebrow", "본인 엑셀 지표"))}</div><h2>{esc(D.get("user_h2", "월별 지표"))}</h2>
+{blocks}
+<div class="subh">회사 실제 매출 vs 트래킹 데이터</div>{cmp_html}{est_html}
+</section>'''
 
 # ---------- 패널 1: 인바디 ----------
 p1 = f'''<section class="panel"><div class="eyebrow">{esc(CFG["eyebrow1"])}</div><h2>{esc(CFG["h2_1"])}</h2>
@@ -418,10 +464,16 @@ p0 = f'''<section class="panel" id="sec-cat"><div class="eyebrow">{esc(CFG["eyeb
 CH = D["country_hs10"]
 CORDER = [c for c in CFG["countries"] if c in CH]
 CCOL = {"미국": "#FFCB05", "네덜란드": "#5B9BD5", "일본": "#ED7D31", "중국": "#E15759", "브라질": "#59A14F",
-        "인도": "#B07AA1", "필리핀": "#59A14F", "베트남": "#59A14F", "영국": "#B07AA1", "독일": "#9C755F", "멕시코": "#76B7B2", "호주": "#FF9DA7", "기타": "#A0AAB4"}
+        "인도": "#B07AA1", "필리핀": "#59A14F", "베트남": "#59A14F", "영국": "#B07AA1", "독일": "#9C755F", "멕시코": "#76B7B2", "호주": "#FF9DA7", "홍콩": "#F28E2B", "러시아 연방": "#9C755F", "기타": "#A0AAB4"}
 cser = {c: [CH[c].get(m, 0) for m in months] for c in CORDER}
 cser["기타"] = [CH["전체"].get(m, 0) - sum(cser[c][i] for c in CORDER) for i, m in enumerate(months)]
 NAMES = CORDER + ["기타"]
+_pal = ["#4DD0E1", "#C792EA", "#F06292", "#8CD17D", "#FABFD2"]
+for _n in NAMES:
+    if _n not in CCOL: CCOL[_n] = _pal.pop(0) if _pal else "#A0AAB4"
+_used = [CCOL[n] for n in CORDER]
+for _i, _n in enumerate(CORDER):   # 같은 색 겹치면 바꿈
+    if _used.count(CCOL[_n]) > 1 and _used.index(CCOL[_n]) != _i: CCOL = dict(CCOL, **{_n: ["#4DD0E1", "#C792EA", "#F06292", "#8CD17D"][_i % 4]}); _used[_i] = CCOL[_n]
 def _yoy_list(vals, lag):
     return [None if i < lag or not vals[i - lag] else round((vals[i] / vals[i - lag] - 1) * 100, 1) for i in range(len(vals))]
 qkeys = sorted(quarters_of({m: 0 for m in months}))
@@ -582,7 +634,7 @@ h1{font-size:38px;line-height:1.2;letter-spacing:-1.2px;margin:6px 0 4px;display
 .row{border-bottom:1px dashed #233040;padding:6px 0}.row:last-child{border-bottom:0}
 .row svg{display:block;width:100%;height:auto;font-family:inherit}.row svg text{font-family:inherit}
 .rm{display:none}
-.ccard rect.bar:hover{fill:var(--yellow)}.slot{cursor:pointer}.slot:hover .b{fill:var(--yellow)}.slot:hover .v,.slot:hover .x{fill:var(--yellow)}.slot:hover .d{fill:var(--yellow);r:6px}.slot:hover rect[fill=transparent]{fill:#ffffff0d}.hl .b,rect.bar.hl{fill:var(--yellow)!important}.hl .v,.hl .x{fill:var(--yellow)!important}.hl .d,circle.hl{fill:var(--yellow)!important}.hl rect[fill=transparent]{fill:#ffffff12}.vh{display:none}.hl .vh{display:inline}
+.ccard rect.bar:hover{fill:var(--yellow)}.slot{cursor:pointer}.slot:hover .b{fill:var(--yellow)}.slot:hover .v,.slot:hover .x{fill:var(--yellow)}.slot:hover .d{fill:var(--yellow);r:6px}.slot:hover rect[fill=transparent]{fill:#ffffff0d}.hl .b,rect.bar.hl{fill:var(--yellow)!important}.hl .v,.hl .x{fill:var(--yellow)!important}.hl .d,circle.hl{fill:var(--yellow)!important}.hl rect[fill=transparent]{fill:#ffffff12}.vh{display:none}.subh{font-size:24px;font-weight:800;margin:26px 0 10px}.tw{overflow-x:auto}table.et{border-collapse:collapse;width:100%;font-size:17px;font-variant-numeric:tabular-nums}table.et th{color:#9aa7b4;font-weight:700;text-align:right;padding:6px 10px;border-bottom:1px solid #2a3542}table.et td{text-align:right;padding:6px 10px;border-bottom:1px solid #2a3542}table.et th:first-child,table.et td:first-child,table.et th:last-child,table.et td:last-child{text-align:left}table.et td:last-child{color:#9aa7b4;font-size:15px}table.et td:nth-child(5){color:#FFCB05;font-weight:800}.hl .vh{display:inline}
 .cnote{color:var(--muted);font-size:16px;margin-top:8px}
 .vsticky{position:sticky;top:0;z-index:30;background:rgba(15,20,25,.95);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border-bottom:1px solid var(--line);margin:0 0 14px}
 .vsticky h1{font-size:32px;margin:0}.vsticky .statusline{font-size:16px}.vsp{flex:1}.subt{display:flex;align-items:center;gap:10px;margin:4px 0 0}.subt b{font-size:19px;font-weight:800}.subt span{color:var(--muted);font-size:16px}
@@ -612,12 +664,12 @@ let HL=[];const link=t=>{HL.forEach(x=>x.classList.remove('hl'));HL=[];const k=t
 document.addEventListener('touchstart',e=>{const t=e.target.closest&&e.target.closest('[data-tip]');if(!t){tt.style.display='none';return}const p=e.touches[0];show(p.clientX,p.clientY,link(t))},{passive:true});
 document.querySelectorAll('.vtog:not(.ctog):not(.gtog) button').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.vtog:not(.ctog):not(.gtog) button').forEach(x=>x.classList.toggle('on',x===b));document.body.classList.toggle('q',b.dataset.v==='q')}));document.querySelectorAll('.chip').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.vtog:not(.ctog):not(.gtog) button').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.vtog:not(.ctog):not(.gtog) button').forEach(x=>x.classList.toggle('on',x===b));document.body.classList.toggle('q',b.dataset.v==='q')}));document.querySelectorAll('.chip').forEach(x=>x.classList.toggle('on',x===b));document.querySelectorAll('.cpane').forEach(p=>p.hidden=p.dataset.c!==b.dataset.c)}));}"""
 
-LJS = 'function LC(root,CD,CV){const on={};CD.names.forEach(n=>on[n]=!CD.off.includes(n));\nconst fmtN=(v,d)=>{if(v==null)return \'—\';if(d>0&&Math.abs(v)>=9.95)d=0;return v.toLocaleString(\'ko-KR\',{minimumFractionDigits:d,maximumFractionDigits:d})};\nfunction nice(lo,hi){const span=hi-lo||1,raw=span/5,mag=Math.pow(10,Math.floor(Math.log10(raw)));const st=[1,2,2.5,5,10].map(s=>s*mag).find(s=>s>=raw);return {lo:Math.floor(lo/st)*st,hi:Math.ceil(hi/st)*st,st}}\nfunction draw(el){const view=CV,D=CD[view],kind=el.dataset.k,pct=kind!==\'val\',suf=pct?\'%\':\'\';\n const W=el.clientWidth;if(!W)return;const q=view===\'q\';const mob=W<600,nx=!!el.dataset.nx&&!mob,H=mob?(q?440:330):(+(q?el.dataset.hq:el.dataset.hm)||(q?660:460)),L=mob?46:72,R=q?(mob?12:24):(mob?56:80),T=34,B=nx?14:(q?(mob?50:60):(mob?32:40));const pw=W-L-R,ph=H-T-B,n=D.x.length;\n const src=kind===\'val\'?D.s:(kind===\'yoy\'?D.y:D.r);const names=CD.names.filter(x=>on[x]&&src[x]);const ser={};names.forEach(x=>ser[x]=src[x].map(v=>v==null?null:(kind===\'val\'?v/D.div:v)));\n let lo=0,hi=1;const all=names.flatMap(x=>ser[x]).filter(v=>v!=null);\n if(kind===\'val\'||kind===\'ratio\'){hi=Math.max(1,...all)}else{lo=-20;hi=80}\n const t=kind===\'yoy\'?{lo:-20,hi:80,st:20}:nice(lo,hi*1.06);const cl=v=>Math.max(t.lo,Math.min(t.hi,v));const tdg=t.st<1?1:0;\n const X=i=>L+pw*(n===1?.5:i/(n-1)),Y=v=>T+ph-ph*(cl(v)-t.lo)/(t.hi-t.lo);\n let s=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="display:block;font-family:inherit">`;\n for(let v=t.lo;v<=t.hi+1e-9;v+=t.st){s+=`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="${Math.abs(v)<1e-9?\'#5f6b77\':\'#2a3542\'}"/><text x="${L-8}" y="${Y(v)+5}" text-anchor="end" font-size="${mob?12:15}" fill="#9aa7b4">${fmtN(v,tdg)}${suf}</text>`}\n if(!q)D.x.forEach((x0,i)=>{if(i&&/ (4|7|10)월/.test(x0)){const x=X(i)-pw/(n-1)/2;s+=`<line x1="${x}" x2="${x}" y1="${T}" y2="${H-B}" stroke="#5a6673" stroke-dasharray="3 4"/>`}});\n D.yr.forEach((y,i)=>{if(!y)return;const x=q?X(i)-pw/(n-1)/2:X(i);if(i)s+=`<line x1="${x}" x2="${x}" y1="${T}" y2="${H-4}" stroke="#46525f"/>`;\n  if(q){s+=`<text x="${x+4}" y="${T-12}" font-size="${mob?13:17}" font-weight="800" fill="#fff">${y}</text>`}\n  else if(!nx&&(!mob||(+y)%2===0))s+=`<text x="${x+4}" y="${H-B+20}" font-size="${mob?13:17}" font-weight="700" fill="#9aa7b4">${y}</text>`});\n if(q&&!nx)D.x.forEach((lab,i)=>{if(mob&&i%2&&i!==n-1)return;const e=/E$/.test(lab);s+=`<text transform="translate(${X(i)+4},${T+ph+8}) rotate(-90)" text-anchor="end" font-size="${mob?11.5:14}" fill="${e?\'#FFCB05\':(i===n-1?\'#fff\':\'#9aa7b4\')}" font-weight="${i===n-1||e?800:400}">${lab}</text>`});\n const ends=[],boxes=[];const fs=mob?12.5:16;const dg=pct?0:(D.dg??1);\n const hit=b=>boxes.some(o=>b.x1<o.x2&&b.x2>o.x1&&b.y1<o.y2&&b.y2>o.y1);\n names.forEach((nm,k)=>{const c=CD.col[nm];let d=\'\';ser[nm].forEach((v,i)=>{if(v==null){return}d+=(d?\'L\':\'M\')+X(i).toFixed(1)+\',\'+Y(v).toFixed(1)});\n  s+=`<path d="${d}" fill="none" stroke="${c}" stroke-width="${k===0?3:2.4}" stroke-linejoin="round"/>`;\n  if(q){ser[nm].forEach((v,i)=>{if(v==null)return;const e=/E$/.test(D.x[i]);const ot=v>t.hi||v<t.lo;s+=`<circle cx="${X(i)}" cy="${Y(v)}" r="${e?5:ot?4.5:3.6}" fill="${e?\'#121921\':c}" stroke="${e?c:ot?\'#fff\':\'none\'}" stroke-width="2"/>`})}\n  const li=ser[nm].length-1,v=ser[nm][li];if(!q&&v!=null){s+=`<circle cx="${X(li)}" cy="${Y(v)}" r="4.5" fill="${c}"/>`;ends.push({c,v,y:Y(v)})}\n });\n if(q){\n  names.forEach(nm=>{const a=ser[nm];for(let i=0;i<a.length;i++){if(a[i]==null)continue;const x0=X(i),y0=Y(a[i]);boxes.push({x1:x0-4,x2:x0+4,y1:y0-4,y2:y0+4});\n    if(i+1<a.length&&a[i+1]!=null){const x1=X(i+1),y1=Y(a[i+1]);for(let t=.1;t<1;t+=.1){const x=x0+(x1-x0)*t,y=y0+(y1-y0)*t;boxes.push({x1:x-1.5,x2:x+1.5,y1:y-1.5,y2:y+1.5})}}}});\n  names.forEach(nm=>{const c=CD.col[nm];ser[nm].forEach((v,i)=>{if(v==null)return;if(v>t.hi||v<t.lo)return;const tx=fmtN(v,dg)+suf,w=tx.length*fs*.6+4,x=Math.max(X(i),L+w/2+2),y=Y(v);\n   const cand=[];for(const off of [7,15,24]){cand.push({x1:x-w/2,x2:x+w/2,y1:y-off-fs,y2:y-off},{x1:x-w/2,x2:x+w/2,y1:y+off,y2:y+off+fs})}\n   const b=cand.find(o=>!hit(o)&&o.y1>T-2&&o.y2<T+ph+2&&o.x2<W);if(!b)return;boxes.push(b);\n   s+=`<text class="pl" x="${x}" y="${b.y2-2}" text-anchor="middle" font-size="${fs}" font-weight="800" fill="${c}">${tx}</text>`})})}\n ends.sort((a,b)=>a.y-b.y);for(let k=1;k<ends.length;k++){if(ends[k].y-ends[k-1].y<17)ends[k].y=ends[k-1].y+17}\n ends.forEach(e=>{s+=`<text x="${W-R+8}" y="${e.y+5}" font-size="${mob?13:16}" font-weight="800" fill="${e.c}">${fmtN(e.v,dg)}${suf}</text>`});\n s+=`<g class="hv"></g><rect class="ov" x="${L}" y="${T-20}" width="${pw}" height="${ph+20}" fill="transparent"/></svg><div class="ltip"></div>`;\n el.innerHTML=s;el.style.position=\'relative\';\n const ov=el.querySelector(\'.ov\'),hv=el.querySelector(\'.hv\'),tip=el.querySelector(\'.ltip\');\n el.__hl=i=>{const x=X(i);let g=`<line x1="${x}" x2="${x}" y1="${T}" y2="${T+ph}" stroke="#FFCB05" stroke-dasharray="3 3"/>`;\n  const rows=names.map(nm=>({nm,v:ser[nm][i]})).filter(o=>o.v!=null).sort((a,b)=>b.v-a.v);let ly=-99;\n  rows.forEach(o=>{const yy=Y(o.v);g+=`<circle cx="${x}" cy="${yy}" r="6" fill="#FFCB05" stroke="${CD.col[o.nm]}" stroke-width="3"/>`;let ty=yy-10;if(Math.abs(ty-ly)<fs+2)ty=ly+fs+2;ly=ty;const right=x+50<W-R;g+=`<text class="pl" x="${right?x+9:x-9}" y="${ty}" text-anchor="${right?\'start\':\'end\'}" font-size="${fs+1}" font-weight="800" fill="#FFCB05">${fmtN(o.v,dg)}${suf}</text>`});hv.innerHTML=g};\n el.__clr=()=>{hv.innerHTML=\'\'};\n const sib=()=>{const c=el.closest(\'.ccard\');return c?[...c.querySelectorAll(\'.lc\')]:[el]};\n const move=(cx,cy)=>{const r=el.getBoundingClientRect();const i=Math.max(0,Math.min(n-1,Math.round((cx-r.left-L)/pw*(n-1))));\n  sib().forEach(e=>e.__hl&&e.__hl(i));\n  const rows=names.map(nm=>({nm,v:ser[nm][i],s:D.s[nm]?D.s[nm][i]:null,y:D.y&&D.y[nm]?D.y[nm][i]:null})).filter(o=>o.v!=null).sort((a,b)=>b.v-a.v);\n  const both=kind!==\'ratio\';\n  tip.innerHTML=`<b>${D.full[i]}</b>`+rows.map(o=>`<div><i style="background:${CD.col[o.nm]}"></i>${o.nm}<span>${both?(o.s==null?\'—\':fmtN(o.s/D.div,D.dg??1)+\' \'+D.unit):fmtN(o.v,dg)+\'%\'}</span>${both?`<em>YoY ${o.y==null?\'—\':fmtN(o.y,0)+\'%\'}</em>`:\'\'}</div>`).join(\'\')+(D.note&&D.note[i]?`<div style="color:#666;font-size:12px">${D.note[i]}</div>`:\'\');\n  tip.style.display=\'block\';const tw=tip.offsetWidth;let lx=cx-r.left+16;if(lx+tw>W)lx=cx-r.left-tw-16;tip.style.left=Math.max(0,lx)+\'px\';tip.style.top=Math.max(0,cy-r.top-40)+\'px\'};\n ov.addEventListener(\'mousemove\',e=>move(e.clientX,e.clientY));ov.addEventListener(\'mouseleave\',()=>{sib().forEach(e=>e.__clr&&e.__clr());tip.style.display=\'none\'});\n ov.addEventListener(\'touchstart\',e=>{const p=e.touches[0];move(p.clientX,p.clientY)},{passive:true});ov.addEventListener(\'touchmove\',e=>{const p=e.touches[0];move(p.clientX,p.clientY)},{passive:true});\n}\nconst charts=[...root.querySelectorAll(\'.lc\')];const redraw=()=>charts.forEach(draw);\nconst syncLg=()=>root.querySelectorAll(\'.lgi\').forEach(b=>b.classList.toggle(\'off\',!on[b.dataset.n]));\nroot.querySelectorAll(\'.lgi\').forEach(b=>b.addEventListener(\'click\',()=>{on[b.dataset.n]=!on[b.dataset.n];syncLg();redraw()}));\nroot.querySelectorAll(\'.lgall\').forEach(b=>b.addEventListener(\'click\',()=>{CD.names.forEach(n=>on[n]=true);syncLg();redraw()}));\nroot.querySelectorAll(\'.lgnone\').forEach(b=>b.addEventListener(\'click\',()=>{CD.names.forEach(n=>on[n]=false);syncLg();redraw()}));\nconst sec=root.closest(\'section\')||root;sec.querySelectorAll(\'.ctog button\').forEach(b=>b.addEventListener(\'click\',()=>{CV=b.dataset.v;sec.querySelectorAll(\'.ctog button\').forEach(x=>x.classList.toggle(\'on\',x.dataset.v===CV));redraw()}));\nsyncLg();redraw();(window.__lcr=window.__lcr||[]).push(redraw);let rt;new ResizeObserver(()=>{clearTimeout(rt);rt=setTimeout(redraw,80)}).observe(document.body);}\nLC(document.getElementById(\'cg-c\'),__CDATA__,\'q\');\nif(document.getElementById(\'cg-r\'))LC(document.getElementById(\'cg-r\'),__RDATA__,\'q\');\ndocument.querySelectorAll(\'.gtog button\').forEach(b=>b.addEventListener(\'click\',()=>{document.querySelectorAll(\'.gtog button\').forEach(x=>x.classList.toggle(\'on\',x===b));const r=b.dataset.g===\'r\';document.getElementById(\'cg-r\').style.display=r?\'\':\'none\';document.getElementById(\'cg-c\').style.display=r?\'none\':\'\';(window.__lcr||[]).forEach(f=>f())}));\nLC(document.getElementById(\'sec-cmp\'),__CMP__,\'q\');\n'.replace('__CDATA__', json.dumps(CDATA, ensure_ascii=False)).replace('__CMP__', json.dumps(CMP, ensure_ascii=False)).replace('__RDATA__', json.dumps(RDATA, ensure_ascii=False))
+LJS = 'function LC(root,CD,CV){const on={};CD.names.forEach(n=>on[n]=!CD.off.includes(n));\nconst fmtN=(v,d)=>{if(v==null)return \'—\';if(d>0&&Math.abs(v)>=9.95)d=0;return v.toLocaleString(\'ko-KR\',{minimumFractionDigits:d,maximumFractionDigits:d})};\nfunction nice(lo,hi){const span=hi-lo||1,raw=span/5,mag=Math.pow(10,Math.floor(Math.log10(raw)));const st=[1,2,2.5,5,10].map(s=>s*mag).find(s=>s>=raw);return {lo:Math.floor(lo/st)*st,hi:Math.ceil(hi/st)*st,st}}\nfunction draw(el){const view=CV,D=CD[view],kind=el.dataset.k,pct=kind!==\'val\',suf=pct?\'%\':\'\';\n const W=el.clientWidth;if(!W)return;const q=view===\'q\';const mob=W<600,nx=!!el.dataset.nx&&!mob,H=mob?(q?440:330):(+(q?el.dataset.hq:el.dataset.hm)||(q?660:460)),L=mob?46:72,R=q?(mob?12:24):(mob?56:80),T=34,B=nx?14:(q?(mob?50:60):(mob?32:40));const pw=W-L-R,ph=H-T-B,n=D.x.length;\n const src=kind===\'val\'?D.s:(kind===\'yoy\'?D.y:D.r);const names=CD.names.filter(x=>on[x]&&src[x]);const ser={};names.forEach(x=>ser[x]=src[x].map(v=>v==null?null:(kind===\'val\'?v/D.div:v)));\n let lo=0,hi=1;const all=names.flatMap(x=>ser[x]).filter(v=>v!=null);\n if(kind===\'val\'||kind===\'ratio\'){hi=Math.max(1,...all)}else{lo=-20;hi=80}\n const t=kind===\'yoy\'?{lo:-20,hi:80,st:20}:nice(lo,hi*1.06);const cl=v=>Math.max(t.lo,Math.min(t.hi,v));const tdg=t.st<1?1:0;\n const X=i=>L+pw*(n===1?.5:i/(n-1)),Y=v=>T+ph-ph*(cl(v)-t.lo)/(t.hi-t.lo);\n let s=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="display:block;font-family:inherit">`;\n for(let v=t.lo;v<=t.hi+1e-9;v+=t.st){s+=`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="${Math.abs(v)<1e-9?\'#5f6b77\':\'#2a3542\'}"/><text x="${L-8}" y="${Y(v)+5}" text-anchor="end" font-size="${mob?12:15}" fill="#9aa7b4">${fmtN(v,tdg)}${suf}</text>`}\n if(!q)D.x.forEach((x0,i)=>{if(i&&/ (4|7|10)월/.test(x0)){const x=X(i)-pw/(n-1)/2;s+=`<line x1="${x}" x2="${x}" y1="${T}" y2="${H-B}" stroke="#5a6673" stroke-dasharray="3 4"/>`}});\n D.yr.forEach((y,i)=>{if(!y)return;const x=q?X(i)-pw/(n-1)/2:X(i);if(i)s+=`<line x1="${x}" x2="${x}" y1="${T}" y2="${H-4}" stroke="#46525f"/>`;\n  if(q){s+=`<text x="${x+4}" y="${T-12}" font-size="${mob?13:17}" font-weight="800" fill="#fff">${y}</text>`}\n  else if(!nx&&(!mob||(+y)%2===0))s+=`<text x="${x+4}" y="${H-B+20}" font-size="${mob?13:17}" font-weight="700" fill="#9aa7b4">${y}</text>`});\n if(q&&!nx)D.x.forEach((lab,i)=>{if(mob&&i%2&&i!==n-1)return;const e=/E$/.test(lab);s+=`<text transform="translate(${X(i)+4},${T+ph+8}) rotate(-90)" text-anchor="end" font-size="${mob?11.5:14}" fill="${e?\'#FFCB05\':(i===n-1?\'#fff\':\'#9aa7b4\')}" font-weight="${i===n-1||e?800:400}">${lab}</text>`});\n const ends=[],boxes=[];const fs=mob?12.5:16;const dg=pct?0:(D.dg??1);\n const hit=b=>boxes.some(o=>b.x1<o.x2&&b.x2>o.x1&&b.y1<o.y2&&b.y2>o.y1);\n names.forEach((nm,k)=>{const c=CD.col[nm];let d=\'\';ser[nm].forEach((v,i)=>{if(v==null){return}d+=(d?\'L\':\'M\')+X(i).toFixed(1)+\',\'+Y(v).toFixed(1)});\n  s+=`<path d="${d}" fill="none" stroke="${c}" stroke-width="${k===0?3:2.4}" stroke-linejoin="round"/>`;\n  if(q){ser[nm].forEach((v,i)=>{if(v==null)return;const e=/E$/.test(D.x[i]);const ot=v>t.hi||v<t.lo;s+=`<circle cx="${X(i)}" cy="${Y(v)}" r="${e?5:ot?4.5:3.6}" fill="${e?\'#121921\':c}" stroke="${e?c:ot?\'#fff\':\'none\'}" stroke-width="2"/>`})}\n  const li=ser[nm].length-1,v=ser[nm][li];if(!q&&v!=null){s+=`<circle cx="${X(li)}" cy="${Y(v)}" r="4.5" fill="${c}"/>`;ends.push({c,v,y:Y(v)})}\n });\n if(q){\n  names.forEach(nm=>{const a=ser[nm];for(let i=0;i<a.length;i++){if(a[i]==null)continue;const x0=X(i),y0=Y(a[i]);boxes.push({x1:x0-4,x2:x0+4,y1:y0-4,y2:y0+4});\n    if(i+1<a.length&&a[i+1]!=null){const x1=X(i+1),y1=Y(a[i+1]);for(let t=.1;t<1;t+=.1){const x=x0+(x1-x0)*t,y=y0+(y1-y0)*t;boxes.push({x1:x-1.5,x2:x+1.5,y1:y-1.5,y2:y+1.5})}}}});\n  names.forEach(nm=>{const c=CD.col[nm];ser[nm].forEach((v,i)=>{if(v==null)return;if(v>t.hi||v<t.lo)return;const tx=fmtN(v,dg)+suf,w=tx.length*fs*.6+4,x=Math.max(X(i),L+w/2+2),y=Y(v);\n   const cand=[];for(const off of [7,15,24]){cand.push({x1:x-w/2,x2:x+w/2,y1:y-off-fs,y2:y-off},{x1:x-w/2,x2:x+w/2,y1:y+off,y2:y+off+fs})}\n   const b=cand.find(o=>!hit(o)&&o.y1>T-2&&o.y2<T+ph+2&&o.x2<W);if(!b)return;boxes.push(b);\n   s+=`<text class="pl" x="${x}" y="${b.y2-2}" text-anchor="middle" font-size="${fs}" font-weight="800" fill="${c}">${tx}</text>`})})}\n ends.sort((a,b)=>a.y-b.y);for(let k=1;k<ends.length;k++){if(ends[k].y-ends[k-1].y<17)ends[k].y=ends[k-1].y+17}\n ends.forEach(e=>{s+=`<text x="${W-R+8}" y="${e.y+5}" font-size="${mob?13:16}" font-weight="800" fill="${e.c}">${fmtN(e.v,dg)}${suf}</text>`});\n s+=`<g class="hv"></g><rect class="ov" x="${L}" y="${T-20}" width="${pw}" height="${ph+20}" fill="transparent"/></svg><div class="ltip"></div>`;\n el.innerHTML=s;el.style.position=\'relative\';\n const ov=el.querySelector(\'.ov\'),hv=el.querySelector(\'.hv\'),tip=el.querySelector(\'.ltip\');\n el.__hl=i=>{const x=X(i);let g=`<line x1="${x}" x2="${x}" y1="${T}" y2="${T+ph}" stroke="#FFCB05" stroke-dasharray="3 3"/>`;\n  const rows=names.map(nm=>({nm,v:ser[nm][i]})).filter(o=>o.v!=null).sort((a,b)=>b.v-a.v);let ly=-99;\n  rows.forEach(o=>{const yy=Y(o.v);g+=`<circle cx="${x}" cy="${yy}" r="6" fill="#FFCB05" stroke="${CD.col[o.nm]}" stroke-width="3"/>`;let ty=yy-10;if(Math.abs(ty-ly)<fs+2)ty=ly+fs+2;ly=ty;const right=x+50<W-R;g+=`<text class="pl" x="${right?x+9:x-9}" y="${ty}" text-anchor="${right?\'start\':\'end\'}" font-size="${fs+1}" font-weight="800" fill="#FFCB05">${fmtN(o.v,dg)}${suf}</text>`});hv.innerHTML=g};\n el.__clr=()=>{hv.innerHTML=\'\'};\n const sib=()=>{const c=el.closest(\'.ccard\');return c?[...c.querySelectorAll(\'.lc\')]:[el]};\n const move=(cx,cy)=>{const r=el.getBoundingClientRect();const i=Math.max(0,Math.min(n-1,Math.round((cx-r.left-L)/pw*(n-1))));\n  sib().forEach(e=>e.__hl&&e.__hl(i));\n  const rows=names.map(nm=>({nm,v:ser[nm][i],s:D.s[nm]?D.s[nm][i]:null,y:D.y&&D.y[nm]?D.y[nm][i]:null})).filter(o=>o.v!=null).sort((a,b)=>b.v-a.v);\n  const both=kind!==\'ratio\';\n  tip.innerHTML=`<b>${D.full[i]}</b>`+rows.map(o=>`<div><i style="background:${CD.col[o.nm]}"></i>${o.nm}<span>${both?(o.s==null?\'—\':fmtN(o.s/D.div,D.dg??1)+\' \'+D.unit):fmtN(o.v,dg)+\'%\'}</span>${both?`<em>YoY ${o.y==null?\'—\':fmtN(o.y,0)+\'%\'}</em>`:\'\'}</div>`).join(\'\')+(D.note&&D.note[i]?`<div style="color:#666;font-size:12px">${D.note[i]}</div>`:\'\');\n  tip.style.display=\'block\';const tw=tip.offsetWidth;let lx=cx-r.left+16;if(lx+tw>W)lx=cx-r.left-tw-16;tip.style.left=Math.max(0,lx)+\'px\';tip.style.top=Math.max(0,cy-r.top-40)+\'px\'};\n ov.addEventListener(\'mousemove\',e=>move(e.clientX,e.clientY));ov.addEventListener(\'mouseleave\',()=>{sib().forEach(e=>e.__clr&&e.__clr());tip.style.display=\'none\'});\n ov.addEventListener(\'touchstart\',e=>{const p=e.touches[0];move(p.clientX,p.clientY)},{passive:true});ov.addEventListener(\'touchmove\',e=>{const p=e.touches[0];move(p.clientX,p.clientY)},{passive:true});\n}\nconst charts=[...root.querySelectorAll(\'.lc\')];const redraw=()=>charts.forEach(draw);\nconst syncLg=()=>root.querySelectorAll(\'.lgi\').forEach(b=>b.classList.toggle(\'off\',!on[b.dataset.n]));\nroot.querySelectorAll(\'.lgi\').forEach(b=>b.addEventListener(\'click\',()=>{on[b.dataset.n]=!on[b.dataset.n];syncLg();redraw()}));\nroot.querySelectorAll(\'.lgall\').forEach(b=>b.addEventListener(\'click\',()=>{CD.names.forEach(n=>on[n]=true);syncLg();redraw()}));\nroot.querySelectorAll(\'.lgnone\').forEach(b=>b.addEventListener(\'click\',()=>{CD.names.forEach(n=>on[n]=false);syncLg();redraw()}));\nconst sec=root.closest(\'section\')||root;sec.querySelectorAll(\'.ctog button\').forEach(b=>b.addEventListener(\'click\',()=>{CV=b.dataset.v;sec.querySelectorAll(\'.ctog button\').forEach(x=>x.classList.toggle(\'on\',x.dataset.v===CV));redraw()}));\nsyncLg();redraw();(window.__lcr=window.__lcr||[]).push(redraw);let rt;new ResizeObserver(()=>{clearTimeout(rt);rt=setTimeout(redraw,80)}).observe(document.body);}\nLC(document.getElementById(\'cg-c\'),__CDATA__,\'q\');\ndocument.querySelectorAll(\'[data-lc]\').forEach(el=>LC(el,JSON.parse(el.dataset.lc),\'q\'));\nif(document.getElementById(\'cg-r\'))LC(document.getElementById(\'cg-r\'),__RDATA__,\'q\');\ndocument.querySelectorAll(\'.gtog button\').forEach(b=>b.addEventListener(\'click\',()=>{document.querySelectorAll(\'.gtog button\').forEach(x=>x.classList.toggle(\'on\',x===b));const r=b.dataset.g===\'r\';document.getElementById(\'cg-r\').style.display=r?\'\':\'none\';document.getElementById(\'cg-c\').style.display=r?\'none\':\'\';(window.__lcr||[]).forEach(f=>f())}));\nLC(document.getElementById(\'sec-cmp\'),__CMP__,\'q\');\n'.replace('__CDATA__', json.dumps(CDATA, ensure_ascii=False)).replace('__CMP__', json.dumps(CMP, ensure_ascii=False)).replace('__RDATA__', json.dumps(RDATA, ensure_ascii=False))
 
 page = f'''<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{esc(CFG["title"])}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=42dot+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet"><style>{CSS}</style></head><body>
-<header><div class="brandline"><a class="back" href="../">← 수출사무라이</a><a href="https://tradedata.go.kr/cts/index.do" target="_blank" rel="noopener">관세청 수출입무역통계 ↗</a></div></header><div class="vsticky"><div class="vbar"><h1>{esc(CFG["title"])}<span class="flag">KR</span></h1><div class="statusline"><span class="badge">● 최신: 지역 {date(latest)} · 전국 {date(CAT_LATEST)}</span><span>업데이트 {esc(D["updated"])}</span></div><span class="vsp"></span><span class="vlab">보기</span><div class="vtog"><button class="on" data-v="m">월별</button><button data-v="q">분기별</button></div></div></div>
-<main>{p1}{p0}{p3}{p2}{p4}<footer>{esc(CFG["footer"])}</footer></main>
+<header><div class="brandline"><a class="back" href="../">← 수출사무라이</a><a href="https://tradedata.go.kr/cts/index.do" target="_blank" rel="noopener">관세청 수출입무역통계 ↗</a></div></header><div class="vsticky"><div class="vbar"><h1>{esc(CFG["title"])}<span class="flag">KR</span></h1><div class="statusline"><span class="badge">● 최신: {"엑셀 " + date(USER_LATEST) + " · " if UM else ""}지역 {date(latest)} · 전국 {date(CAT_LATEST)}</span><span>업데이트 {esc(D["updated"])}</span></div><span class="vsp"></span><span class="vlab">보기</span><div class="vtog"><button class="on" data-v="m">월별</button><button data-v="q">분기별</button></div></div></div>
+<main>{pU}{p1}{p0}{p3}{p2}{p4}<footer>{esc(CFG["footer"])}</footer></main>
 <script>{JS}</script><script>{LJS}</script></body></html>'''
 
 # 다음 업데이트용: 데이터와 생성기를 페이지 안에 base64로 같이 넣어 둠
