@@ -402,7 +402,7 @@ CDATA = {
 }
 legend_html = '<div class="lg">' + "".join(f'<button class="lgi" data-n="{esc(n)}"><i style="background:{CCOL[n]}"></i>{esc(n)}</button>' for n in NAMES) + '<button class="lgall">전체 켜기</button><button class="lgnone">전체 끄기</button></div>'
 p2 = f'''<section class="panel" id="sec-country"><div class="eyebrow">{esc(CFG["eyebrow2"])}</div><h2>나라별 수출</h2>
-<div class="vtog ctog"><button class="on" data-v="q">분기별</button><button data-v="m">월별</button></div>
+<div class="vbar"><span class="vlab">보기</span><div class="vtog ctog"><button class="on" data-v="q">분기별</button><button data-v="m">월별</button></div><span class="vhint">눌러서 분기별 ↔ 월별 전환</span></div>
 <div class="ccard"><div class="ctitle"><b>나라별 수출액</b><span class="cunit">(단위: mil USD)</span></div>{legend_html}<div class="lc" data-k="val"></div></div>
 <div class="ccard"><div class="ctitle"><b>나라별 수출 성장률</b><span class="cunit">(YoY)</span></div>{legend_html}<div class="lc" data-k="yoy"></div><div class="cnote">축 밖 값은 축 끝에 붙여 그림(툴팁은 실제 값) · 나라별은 한 번에 크게 선적하는 달이 많아 들쭉날쭉</div></div>
 </section>'''
@@ -526,7 +526,12 @@ h1{font-size:48px;line-height:1.25;letter-spacing:-1.5px;margin:18px 0 8px;displ
 .rm{display:none}
 .ccard rect.bar:hover{fill:var(--yellow)}.slot{cursor:pointer}.slot:hover .b{fill:var(--yellow)}.slot:hover .v,.slot:hover .x{fill:var(--yellow)}.slot:hover .d{fill:var(--yellow);r:6px}.slot:hover rect[fill=transparent]{fill:#ffffff0d}
 .cnote{color:var(--muted);font-size:16px;margin-top:8px}
-.vtog{display:flex;gap:0;margin-top:16px}.vtog button{background:var(--bg);color:#fff;border:1px solid var(--line);padding:10px 26px;font-size:19px;font-weight:700;font-family:inherit;cursor:pointer}.vtog button.on{background:var(--yellow);color:#0f1419;border-color:var(--yellow)}body.q .vm{display:none}body:not(.q) .vq{display:none}.lg{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}.lgi,.lgall,.lgnone{background:var(--bg);color:#fff;border:1px solid var(--line);padding:8px 14px;font-size:18px;font-family:inherit;cursor:pointer;display:flex;align-items:center;gap:7px}.lgi i{width:14px;height:14px;display:inline-block;border-radius:2px}.lgi.off{opacity:.35;text-decoration:line-through}.lgall,.lgnone{color:var(--muted);font-size:14px}.lc{min-height:300px}.lc text.pl{paint-order:stroke;stroke:#121921;stroke-width:4px;stroke-linejoin:round}.ltip{position:absolute;display:none;pointer-events:none;background:#fff;color:#0f1419;padding:12px 14px;font-size:17px;min-width:190px;box-shadow:0 4px 20px #0009;z-index:5}.ltip b{display:block;margin-bottom:4px}.ltip div{display:flex;align-items:center;gap:6px;line-height:1.5}.ltip i{width:10px;height:10px;display:inline-block;border-radius:2px}.ltip span{margin-left:auto;padding-left:14px;font-weight:700}.back{display:inline-block;color:#9aa7b4;font-size:16px;font-weight:700;text-decoration:none;margin:0 0 6px}.back:hover{color:#FFCB05}.steps{margin:18px 0 4px;padding-left:26px;font-size:19px;line-height:1.9}.steps b{color:#fff}.steps b.o{color:#ED7D31}.steps b.y{color:#FFCB05}#sec-mech svg.m{display:none}.chips{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0 0}
+.vsticky{position:sticky;top:0;z-index:30;background:rgba(15,20,25,.95);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border-bottom:1px solid var(--line);margin:-22px 0 22px}
+.vsticky .vbar{max-width:1720px;margin:auto;padding:12px 28px}
+.vbar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:14px 0 4px}
+.vlab{font-size:18px;font-weight:800;color:var(--yellow);letter-spacing:.02em}
+.vhint{font-size:16px;color:var(--muted)}
+.vtog{display:flex;gap:0;border:2px solid var(--yellow)}.vtog button{background:transparent;color:#fff;border:0;padding:11px 34px;font-size:21px;font-weight:800;font-family:inherit;cursor:pointer}.vtog button:not(.on):hover{background:#1b232c;color:var(--yellow)}.vtog button.on{background:var(--yellow);color:#0f1419;border-color:var(--yellow)}body.q .vm{display:none}body:not(.q) .vq{display:none}.lg{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}.lgi,.lgall,.lgnone{background:var(--bg);color:#fff;border:1px solid var(--line);padding:8px 14px;font-size:18px;font-family:inherit;cursor:pointer;display:flex;align-items:center;gap:7px}.lgi i{width:14px;height:14px;display:inline-block;border-radius:2px}.lgi.off{opacity:.35;text-decoration:line-through}.lgall,.lgnone{color:var(--muted);font-size:14px}.lc{min-height:300px}.lc text.pl{paint-order:stroke;stroke:#121921;stroke-width:4px;stroke-linejoin:round}.ltip{position:absolute;display:none;pointer-events:none;background:#fff;color:#0f1419;padding:12px 14px;font-size:17px;min-width:190px;box-shadow:0 4px 20px #0009;z-index:5}.ltip b{display:block;margin-bottom:4px}.ltip div{display:flex;align-items:center;gap:6px;line-height:1.5}.ltip i{width:10px;height:10px;display:inline-block;border-radius:2px}.ltip span{margin-left:auto;padding-left:14px;font-weight:700}.back{display:inline-block;color:#9aa7b4;font-size:16px;font-weight:700;text-decoration:none;margin:0 0 6px}.back:hover{color:#FFCB05}.steps{margin:18px 0 4px;padding-left:26px;font-size:19px;line-height:1.9}.steps b{color:#fff}.steps b.o{color:#ED7D31}.steps b.y{color:#FFCB05}#sec-mech svg.m{display:none}.chips{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0 0}
 .chip{background:var(--bg);color:#fff;border:1px solid var(--line);padding:10px 18px;font-size:18px;font-family:inherit;cursor:pointer}
 .chip.on{border-color:var(--yellow);color:var(--yellow);font-weight:800}
 footer{color:var(--muted);padding:18px 0 40px;font-size:15px}
@@ -534,7 +539,7 @@ footer{color:var(--muted);padding:18px 0 40px;font-size:15px}
 @media(max-width:900px){header,main{padding:0 16px}h1{font-size:40px}.panel{padding:20px 14px}}
 @media(max-width:600px){
  .lgi,.lgall,.lgnone{padding:6px 9px;font-size:14px}.ltip{font-size:13px;min-width:140px}
- header,main{padding:0 10px}header{padding-top:20px}h1{font-size:32px}.brandline{font-size:12px}.statusline{font-size:15px}
+ header,main{padding:0 10px}.vsticky .vbar{padding:8px 10px;gap:10px}.vtog button{padding:9px 22px;font-size:17px}.vlab{font-size:15px}.vhint{font-size:13px}header{padding-top:20px}h1{font-size:32px}.brandline{font-size:12px}.statusline{font-size:15px}
  .panel{padding:16px 8px}.panel h2{font-size:26px}.eyebrow{font-size:14px}
  .ccard{padding:12px 6px 8px}.ctitle b{font-size:20px}.cunit{font-size:15px}.cbadge{font-size:13px}
  .rpc{display:none}.rm{display:block}
@@ -552,7 +557,7 @@ LJS = 'function LC(root,CD,CV){const on={};CD.names.forEach(n=>on[n]=!CD.off.inc
 
 page = f'''<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{esc(CFG["title"])}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=42dot+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet"><style>{CSS}</style></head><body>
-<header><div class="brandline"><span>WISDOM / KOREA TRADE</span><a href="https://tradedata.go.kr/cts/index.do" target="_blank" rel="noopener">관세청 수출입무역통계 ↗</a></div><h1>{esc(CFG["title"])}<span class="flag">KR</span></h1><div class="statusline"><span class="badge">● {date(months[0])} ~ {date(latest)}</span><span>업데이트 {esc(D["updated"])}</span></div><div class="vtog"><button class="on" data-v="m">월별</button><button data-v="q">분기별</button></div></header>
+<header><div class="brandline"><span>WISDOM / KOREA TRADE</span><a href="https://tradedata.go.kr/cts/index.do" target="_blank" rel="noopener">관세청 수출입무역통계 ↗</a></div><h1>{esc(CFG["title"])}<span class="flag">KR</span></h1><div class="statusline"><span class="badge">● {date(months[0])} ~ {date(latest)}</span><span>업데이트 {esc(D["updated"])}</span></div></header><div class="vsticky"><div class="vbar"><span class="vlab">보기</span><div class="vtog"><button class="on" data-v="m">월별</button><button data-v="q">분기별</button></div><span class="vhint">눌러서 월별 ↔ 분기별 전환</span></div></div>
 <main><a class="back" href="../">← 수출사무라이</a>{p1}{p3}{p2}{p4}<footer>{esc(CFG["footer"])}</footer></main>
 <script>{JS}</script><script>{LJS}</script></body></html>'''
 
