@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>수출사무라이 · 회사별 수출 트래커</title>
+<title>Export Samurai · 수출사무라이</title><link rel="icon" href="samurai-icon.png">
 <meta name="description" content="수출사무라이 — 회사별 관세청 수출 월별 트래커 by CB">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -15,8 +15,9 @@ body{background:var(--bg);color:var(--txt);font-family:'42dot Sans',sans-serif;f
 a{color:inherit;text-decoration:none}
 main{max-width:1280px;margin:0 auto;padding:56px 32px 40px}
 .back{display:inline-block;color:var(--mut);font-size:16px;font-weight:700;margin-bottom:10px}.back:hover{color:var(--yel)}
+header h1 .mark{width:64px;height:64px;vertical-align:-8px;margin-right:14px}header h1 small{font-size:.4em;font-weight:500;color:var(--mut)}
 header h1{font-size:56px;font-weight:800;letter-spacing:.02em;line-height:1.1}
-header h1 span{color:var(--yel)}
+header h1 span{color:#ffa826}
 header .sub{color:var(--mut);font-size:18px;margin-top:8px}
 header .rule{height:3px;width:72px;background:var(--yel);margin:22px 0 26px}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
@@ -66,8 +67,8 @@ header h1{font-size:40px}
 <main>
 <header>
  <a class="back" href="https://shogun-cb.github.io/">← SHOGUN</a>
- <h1>수출사무라이<span>.</span></h1>
- <div class="sub">회사별 관세청 수출 월별 트래커 · by CB</div>
+ <h1><img class="mark" src="samurai-icon.png" alt="">Export <span>Samurai</span> <small>by CB</small></h1>
+ <div class="sub">수출사무라이 · 회사별 관세청 수출 월별 트래커</div>
  <div class="rule"></div>
  <nav class="chips" id="chips" style="display:none"></nav>
 </header>
