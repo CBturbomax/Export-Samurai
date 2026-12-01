@@ -16,7 +16,9 @@ CFG = {"name": "인바디", "title": "인바디 수출 트래커",
        "countries": ["미국", "네덜란드", "일본", "중국", "브라질"], "countries_on": ["미국", "네덜란드", "일본"],
        "eyebrow3": "수출데이터 = 관세청 강남구 HS 901819(달러 → 회사 장부 환율로 원화 환산) · 분기",
        "fx_note": "환율 {fx:,.0f}원/$ (회사 장부)",
-       "footer": "자료: 관세청 수출입무역통계(지역별 실적 · 품목×국가), 인바디 분기·사업보고서(매출실적)"}
+       "footer": "자료: 관세청 수출입무역통계(지역별 실적 · 품목×국가), 인바디 분기·사업보고서(매출실적)",
+       "cat_name": "전국 진단기기", "h2_0": "전국 진단기기 수출 (카테고리 전체)",
+       "eyebrow0": "전국 HS 9018198000(기타 전기식 진단기기, 체성분분석기 포함) / 인바디 단독 아님 · 지역 통계(15일경)보다 먼저 나옴(12일경)"}
 CFG.update(D.get("cfg", {}))
 if "series" in D:   # 소재지 여러 곳 합산 (회사 공통)
     _S = D["series"]
@@ -378,11 +380,22 @@ p1 = f'''<section class="panel"><div class="eyebrow">{esc(CFG["eyebrow1"])}</div
 <div class="vq">{quarter_block(CFG["name"], M, with_est=True)}</div>
 </section>'''
 
+# ---------- 패널 0: 카테고리 전체(전국) — 지역보다 며칠 먼저 나옴 ----------
+_RM, _RL, _RY = months, latest, years
+CAT = D["country_hs10"]["전체"]
+months = sorted(CAT); latest = months[-1]; years = list(range(2018, int(latest[:4]) + 1))
+CAT_LATEST = latest
+cat_yoy = {m: chg(CAT[m], CAT.get(prior(m))) for m in months}
+p0 = f'''<section class="panel" id="sec-cat"><div class="eyebrow">{esc(CFG["eyebrow0"])}</div><h2>{esc(CFG["h2_0"])}</h2>
+<div class="vm">{series_block(CFG["cat_name"], CAT, cat_yoy)}</div>
+<div class="vq">{quarter_block(CFG["cat_name"], CAT, with_est=True)}</div>
+</section>'''
+
 # ---------- 패널 2: 국가별 — 전 국가 한 차트 꺾은선(범례 눌러 켜고 끄기) ----------
 CH = D["country_hs10"]
 CORDER = [c for c in CFG["countries"] if c in CH]
 CCOL = {"미국": "#FFCB05", "네덜란드": "#5B9BD5", "일본": "#ED7D31", "중국": "#E15759", "브라질": "#59A14F",
-        "인도": "#B07AA1", "필리핀": "#59A14F", "베트남": "#59A14F", "영국": "#B07AA1", "멕시코": "#76B7B2", "호주": "#FF9DA7", "기타": "#A0AAB4"}
+        "인도": "#B07AA1", "필리핀": "#59A14F", "베트남": "#59A14F", "영국": "#B07AA1", "독일": "#9C755F", "멕시코": "#76B7B2", "호주": "#FF9DA7", "기타": "#A0AAB4"}
 cser = {c: [CH[c].get(m, 0) for m in months] for c in CORDER}
 cser["기타"] = [CH["전체"].get(m, 0) - sum(cser[c][i] for c in CORDER) for i, m in enumerate(months)]
 NAMES = CORDER + ["기타"]
@@ -407,6 +420,8 @@ p2 = f'''<section class="panel" id="sec-country"><div class="eyebrow">{esc(CFG["
 <div class="ccard"><div class="ctitle"><b>국가별 수출액</b><span class="cunit">(단위: mil USD)</span></div>{legend_html}<div class="lc" data-k="val" data-hq="300" data-hm="250"></div>
 <div class="subt"><b>국가별 수출 성장률</b><span>(YoY)</span></div><div class="lc" data-k="yoy" data-hq="230" data-hm="210" data-nx="1"></div><div class="cnote">축 밖 값은 축 끝에 붙여 그림(툴팁은 실제 값) · 국가별은 한 번에 크게 선적하는 달이 많아 들쭉날쭉</div></div>
 </section>'''
+
+months, latest, years = _RM, _RL, _RY   # 이후는 회사 지역 기준
 
 # ---------- 패널 3: 관세청 수출 vs 인바디 수출 매출 (억 원, 분기) ----------
 # 사업보고서 '매출실적' 표 수출 합계(연결 기준, 누적) — 천원, 달러
@@ -559,8 +574,8 @@ LJS = 'function LC(root,CD,CV){const on={};CD.names.forEach(n=>on[n]=!CD.off.inc
 
 page = f'''<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{esc(CFG["title"])}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=42dot+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet"><style>{CSS}</style></head><body>
-<header><div class="brandline"><a class="back" href="../">← 수출사무라이</a><a href="https://tradedata.go.kr/cts/index.do" target="_blank" rel="noopener">관세청 수출입무역통계 ↗</a></div></header><div class="vsticky"><div class="vbar"><h1>{esc(CFG["title"])}<span class="flag">KR</span></h1><div class="statusline"><span class="badge">● {date(months[0])} ~ {date(latest)}</span><span>업데이트 {esc(D["updated"])}</span></div><span class="vsp"></span><span class="vlab">보기</span><div class="vtog"><button class="on" data-v="m">월별</button><button data-v="q">분기별</button></div></div></div>
-<main>{p1}{p3}{p2}{p4}<footer>{esc(CFG["footer"])}</footer></main>
+<header><div class="brandline"><a class="back" href="../">← 수출사무라이</a><a href="https://tradedata.go.kr/cts/index.do" target="_blank" rel="noopener">관세청 수출입무역통계 ↗</a></div></header><div class="vsticky"><div class="vbar"><h1>{esc(CFG["title"])}<span class="flag">KR</span></h1><div class="statusline"><span class="badge">● 최신: 지역 {date(latest)} · 전국 {date(CAT_LATEST)}</span><span>업데이트 {esc(D["updated"])}</span></div><span class="vsp"></span><span class="vlab">보기</span><div class="vtog"><button class="on" data-v="m">월별</button><button data-v="q">분기별</button></div></div></div>
+<main>{p1}{p0}{p3}{p2}{p4}<footer>{esc(CFG["footer"])}</footer></main>
 <script>{JS}</script><script>{LJS}</script></body></html>'''
 
 # 다음 업데이트용: 데이터와 생성기를 페이지 안에 base64로 같이 넣어 둠
