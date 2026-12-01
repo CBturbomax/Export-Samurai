@@ -378,7 +378,7 @@ p1 = f'''<section class="panel"><div class="eyebrow">{esc(CFG["eyebrow1"])}</div
 <div class="vq">{quarter_block(CFG["name"], M, with_est=True)}</div>
 </section>'''
 
-# ---------- 패널 2: 나라별 — 전 나라 한 차트 꺾은선(범례 눌러 켜고 끄기) ----------
+# ---------- 패널 2: 국가별 — 전 국가 한 차트 꺾은선(범례 눌러 켜고 끄기) ----------
 CH = D["country_hs10"]
 CORDER = [c for c in CFG["countries"] if c in CH]
 CCOL = {"미국": "#FFCB05", "네덜란드": "#5B9BD5", "일본": "#ED7D31", "중국": "#E15759", "브라질": "#59A14F",
@@ -402,10 +402,10 @@ CDATA = {
     "names": NAMES, "col": CCOL, "off": [n for n in NAMES if n not in CFG["countries_on"]],
 }
 legend_html = '<div class="lg">' + "".join(f'<button class="lgi" data-n="{esc(n)}"><i style="background:{CCOL[n]}"></i>{esc(n)}</button>' for n in NAMES) + '<button class="lgall">전체 켜기</button><button class="lgnone">전체 끄기</button></div>'
-p2 = f'''<section class="panel" id="sec-country"><div class="eyebrow">{esc(CFG["eyebrow2"])}</div><h2>나라별 수출</h2>
+p2 = f'''<section class="panel" id="sec-country"><div class="eyebrow">{esc(CFG["eyebrow2"])}</div><h2>국가별 수출</h2>
 <div class="vbar"><span class="vlab">보기</span><div class="vtog ctog"><button class="on" data-v="q">분기별</button><button data-v="m">월별</button></div><span class="vhint">눌러서 분기별 ↔ 월별 전환</span></div>
-<div class="ccard"><div class="ctitle"><b>나라별 수출액</b><span class="cunit">(단위: mil USD)</span></div>{legend_html}<div class="lc" data-k="val" data-hq="300" data-hm="250"></div>
-<div class="subt"><b>나라별 수출 성장률</b><span>(YoY)</span></div><div class="lc" data-k="yoy" data-hq="230" data-hm="210" data-nx="1"></div><div class="cnote">축 밖 값은 축 끝에 붙여 그림(툴팁은 실제 값) · 나라별은 한 번에 크게 선적하는 달이 많아 들쭉날쭉</div></div>
+<div class="ccard"><div class="ctitle"><b>국가별 수출액</b><span class="cunit">(단위: mil USD)</span></div>{legend_html}<div class="lc" data-k="val" data-hq="300" data-hm="250"></div>
+<div class="subt"><b>국가별 수출 성장률</b><span>(YoY)</span></div><div class="lc" data-k="yoy" data-hq="230" data-hm="210" data-nx="1"></div><div class="cnote">축 밖 값은 축 끝에 붙여 그림(툴팁은 실제 값) · 국가별은 한 번에 크게 선적하는 달이 많아 들쭉날쭉</div></div>
 </section>'''
 
 # ---------- 패널 3: 관세청 수출 vs 인바디 수출 매출 (억 원, 분기) ----------
