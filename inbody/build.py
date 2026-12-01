@@ -1,0 +1,548 @@
+#!/usr/bin/env python3
+"""인바디 수출 트래커 HTML 생성기 — 차트만(표·해설 없음). 2018년부터 월별을 3년씩 줄을 나눠 한 화면에.
+사용: python3 build.py [data.json] [out.html] — data.json 월별 값(천 달러)에 새 달만 추가하면 됨."""
+import json, sys, html, base64, os, math
+
+src = sys.argv[1] if len(sys.argv) > 1 else "data.json"
+out = sys.argv[2] if len(sys.argv) > 2 else "index.html"
+D = json.load(open(src, encoding="utf-8"))
+esc = lambda s: html.escape(str(s))
+
+gn, ca = D["gangnam"], D["cheonan"]
+months = sorted(gn.keys())
+latest = months[-1]
+LY, LM = int(latest[:4]), int(latest[5:])
+M = {k: gn[k] + (ca.get(k, 0) if k < "2020-01" else 0) for k in months}  # 천 달러
+years = list(range(2018, LY + 1))
+
+def prior(m): return f"{int(m[:4])-1}{m[4:]}"
+def chg(a, b): return None if a is None or not b else (a / b - 1) * 100
+def fmt(v, d=0):
+    if v is None: return "—"
+    v = round(v, d) + 0.0
+    return f"{abs(v):,.{d}f}" if v == 0 else f"{v:,.{d}f}"
+def date(m): return f"{m[2:4]}년 {int(m[5:])}월"
+def full(m): return f"{m[2:4]}년 {int(m[5:])}월"
+
+yoy = {m: chg(M[m], M.get(prior(m))) for m in months}
+# ---------- 다음 달 예상치 (단순 추정 5가지의 중간값, 회사 공식 수치 아님) ----------
+def _next(m): y, mo = int(m[:4]), int(m[5:]); return f"{y + mo // 12}-{mo % 12 + 1:02d}"
+def estimate_next():
+    import statistics as st
+    nm = _next(latest); ny, nmo = int(nm[:4]), int(nm[5:])
+    py = f"{ny-1}-{nmo:02d}"
+    if py not in M: return None
+    past = [y for y in range(years[0], ny) if f"{y}-{nmo:02d}" in M and (nmo == 1 or f"{y}-{nmo-1:02d}" in M)]
+    cand = []
+    if nmo > 1:
+        cur = sum(M.get(f"{ny}-{i:02d}", 0) for i in range(1, nmo))
+        prv = sum(M.get(f"{ny-1}-{i:02d}", 0) for i in range(1, nmo))
+        rat = [M[f"{y}-{nmo:02d}"] / sum(M[f"{y}-{i:02d}"] for i in range(1, nmo)) for y in past]
+        cand.append(cur * st.median(rat))                      # 올해 누적 × 과거 (해당월/누적) 비율
+        cand.append(M[py] * cur / prv)                         # 작년 같은 달 × 누적 YoY
+        mom = [M[f"{y}-{nmo:02d}"] / M[f"{y}-{nmo-1:02d}"] for y in past if M.get(f"{y}-{nmo-1:02d}")]
+        cand.append(M[latest] * st.median(mom))                # 지난달 × 과거 전월비 중간값
+    l3 = months[-3:]
+    cand.append(M[py] * sum(M[k] for k in l3) / sum(M[prior(k)] for k in l3))   # 작년 같은 달 × 최근 3개월 YoY
+    cand.append(sum(M[k] for k in months[-12:]) / 12)          # 최근 12개월 평균
+    return nm, round(st.median(cand))
+_e = estimate_next()
+EST_M, EST_V = (_e if _e else (None, None))
+
+# ---------- 차트 ----------
+BLUE, YEL, LB, GRID, MUTED = "#5B9BD5", "#FFCB05", "#6FA8DC", "#2a3542", "#9aa7b4"
+
+def nice_max(v):
+    if v <= 0: return 1, 1
+    raw = v / 4
+    mag = 10 ** math.floor(math.log10(raw))
+    step = next(s * mag for s in (1, 2, 2.5, 5, 10) if s * mag >= raw)
+    return math.ceil(v / step) * step, step
+
+def chunks(ms, size):
+    """연도 경계 기준으로 size개월씩 줄 나누기"""
+    out, cur = [], []
+    for m in ms:
+        cur.append(m)
+        if len(cur) == size: out.append(cur); cur = []
+    if cur: out.append(cur)
+    return out
+
+def bars_svg(ms, vals, top, *, W, n_slots, fs, cls, est_m=None, h=230):
+    """ms: 이 줄의 월들, vals: dict m->값(만 달러), top: 전체 공통 y최대"""
+    L, R, T, B = (52, 10, 28, 46) if cls == "pc" else (34, 6, 24, 40)
+    pw, ph = W - L - R, h
+    H = T + ph + B
+    slot = pw / n_slots
+    bw = min(slot * .68, 34)
+    hi, step = nice_max(top)
+    y = lambda v: T + ph - ph * v / hi
+    o = [f'<svg class="{cls}" viewBox="0 0 {W} {H}" width="100%" role="img">']
+    t = 0
+    while t <= hi + 1e-9:
+        o.append(f'<line x1="{L}" x2="{W-R}" y1="{y(t):.1f}" y2="{y(t):.1f}" stroke="{GRID}"/><text x="{L-6}" y="{y(t)+4:.1f}" text-anchor="end" font-size="{fs*.85:.1f}" fill="{MUTED}">{t:g}</text>')
+        t += step
+    for i, m in enumerate(ms):
+        cx = L + slot * (i + .5)
+        v = vals.get(m)
+        est = m == est_m
+        if v is not None:
+            tip = f"{full(m)}{' 예상' if est else ''} · {v:,.1f} mil USD"
+            if est:
+                o.append(f'<rect x="{cx-bw/2:.1f}" y="{y(v):.1f}" width="{bw:.1f}" height="{max(1,y(0)-y(v)):.1f}" fill="{YEL}" fill-opacity=".18" stroke="{YEL}" stroke-width="2" stroke-dasharray="5 3" data-tip="{esc(tip)}"><title>{esc(tip)}</title></rect>')
+            else:
+                o.append(f'<rect class="bar" x="{cx-bw/2:.1f}" y="{y(v):.1f}" width="{bw:.1f}" height="{max(1,y(0)-y(v)):.1f}" fill="{YEL if m == latest else BLUE}" data-tip="{esc(tip)}"><title>{esc(tip)}</title></rect>')
+            o.append(f'<text x="{cx:.1f}" y="{y(v)-6:.1f}" text-anchor="middle" font-size="{fs}" font-weight="700" fill="{YEL if (est or m == latest) else "#fff"}">{v:,.1f}</text>')
+        mo = int(m[5:])
+        o.append(f'<text x="{cx:.1f}" y="{T+ph+fs*1.25:.1f}" text-anchor="middle" font-size="{fs*.9:.1f}" fill="{YEL if est or m == latest else MUTED}" font-weight="{800 if est or m == latest else 400}">{mo}{"E" if est else ""}</text>')
+        if mo in (4, 7, 10) and i: o.append(qline(L + slot * i, T, T + ph))
+        if mo == 1 or i == 0:
+            x0 = L + slot * i
+            if i: o.append(f'<line x1="{x0:.1f}" x2="{x0:.1f}" y1="{T}" y2="{H-4}" stroke="#46525f"/>')
+            o.append(f'<text x="{x0+4:.1f}" y="{H-8}" font-size="{fs}" font-weight="800" fill="#fff">{m[:4]}</text>')
+    return "".join(o) + "</svg>"
+
+def yoy_svg(ms, vals, *, W, n_slots, fs, cls, est_m=None, lo=-100, hi=200, h=200):
+    L, R, T, B = (52, 10, 22, 46) if cls == "pc" else (34, 6, 20, 40)
+    pw, ph = W - L - R, h
+    H = T + ph + B
+    slot = pw / n_slots
+    clamp = lambda v: max(lo, min(hi, v))
+    y = lambda v: T + ph - ph * (clamp(v) - lo) / (hi - lo)
+    o = [f'<svg class="{cls}" viewBox="0 0 {W} {H}" width="100%" role="img">']
+    for t in range(lo, hi + 1, 50 if cls == "pc" else 100):
+        o.append(f'<line x1="{L}" x2="{W-R}" y1="{y(t):.1f}" y2="{y(t):.1f}" stroke="{"#5f6b77" if t == 0 else GRID}"/><text x="{L-6}" y="{y(t)+4:.1f}" text-anchor="end" font-size="{fs*.85:.1f}" fill="{MUTED}">{t}%</text>')
+    pts = [(L + slot * (i + .5), m, vals.get(m)) for i, m in enumerate(ms)]
+    seg = [(x, y(v)) for x, m, v in pts if v is not None and m != est_m]
+    if seg:
+        o.append(f'<polyline fill="none" stroke="{LB}" stroke-width="2.6" points="{" ".join(f"{a:.1f},{b:.1f}" for a, b in seg)}"/>')
+    real = [(x, m, v) for x, m, v in pts if v is not None]
+    if est_m and len(real) > 1 and real[-1][1] == est_m:
+        (x1, _, v1), (x2, _, v2) = real[-2], real[-1]
+        o.append(f'<line x1="{x1:.1f}" y1="{y(v1):.1f}" x2="{x2:.1f}" y2="{y(v2):.1f}" stroke="{YEL}" stroke-width="2.2" stroke-dasharray="5 3"/>')
+    for j, (x, m, v) in enumerate(real):
+        est, last = m == est_m, m == latest
+        nb = [real[k][2] for k in (j - 1, j + 1) if 0 <= k < len(real)]
+        below = v < 0 or (nb and v < min(nb))
+        col = YEL if est or last else LB
+        tip = f"{full(m)}{' 예상' if est else ''} · {fmt(v)}%"
+        o.append(f'<circle cx="{x:.1f}" cy="{y(v):.1f}" r="{5 if est or last else 3.6}" fill="{"#161d25" if est else col}" stroke="{YEL if est else "#fff" if v != clamp(v) else "none"}" stroke-width="2" data-tip="{esc(tip)}"><title>{esc(tip)}</title></circle>')
+        o.append(f'<text x="{x:.1f}" y="{y(v) + (fs + 6 if below else -8):.1f}" text-anchor="middle" font-size="{fs*.92:.1f}" font-weight="700" fill="{col}">{fmt(v)}%</text>')
+    for i, m in enumerate(ms):
+        cx = L + slot * (i + .5); mo = int(m[5:]); est = m == est_m
+        o.append(f'<text x="{cx:.1f}" y="{T+ph+fs*1.25:.1f}" text-anchor="middle" font-size="{fs*.9:.1f}" fill="{YEL if est or m == latest else MUTED}" font-weight="{800 if est or m == latest else 400}">{mo}{"E" if est else ""}</text>')
+        if mo in (4, 7, 10) and i: o.append(qline(L + slot * i, T, T + ph))
+        if mo == 1 or i == 0:
+            x0 = L + slot * i
+            if i: o.append(f'<line x1="{x0:.1f}" x2="{x0:.1f}" y1="{T}" y2="{H-4}" stroke="#46525f"/>')
+            o.append(f'<text x="{x0+4:.1f}" y="{H-8}" font-size="{fs}" font-weight="800" fill="#fff">{m[:4]}</text>')
+    return "".join(o) + "</svg>"
+
+def card(title, unit, badge, inner, note=""):
+    b = f'<span class="cbadge">{esc(badge)}</span>' if badge else ""
+    n = f'<div class="cnote">{esc(note)}</div>' if note else ""
+    return f'<div class="ccard"><div class="ctitle"><b>{esc(title)}</b><span class="cunit">{esc(unit)}</span>{b}</div>{inner}{n}</div>'
+
+QCOL = "#5a6673"
+def qline(x, y1, y2):
+    return f'<line x1="{x:.1f}" x2="{x:.1f}" y1="{y1:.1f}" y2="{y2:.1f}" stroke="{QCOL}" stroke-width="1" stroke-dasharray="3 4"/>'
+QEND = ("03", "06", "09", "12")
+
+def strip_bars(ms, v, est_m=None, W=1240, h=340, fs=14):
+    """2018~최신을 한 줄로 쭉: 막대 위 세로 값 라벨, 아래 세로 날짜 라벨, 연도 구분선. 마우스 올리면 노랑+툴팁."""
+    L, R, T, B = 50, 8, 80, 78
+    n = len(ms); pw = W - L - R; slot = pw / n; bw = slot * .74
+    H = T + h + B
+    hi, step = nice_max(max(v.values()))
+    y = lambda val: T + h - h * val / hi
+    o = [f'<svg class="pc strip" viewBox="0 0 {W} {H}" width="100%" role="img">']
+    t = 0
+    while t <= hi + 1e-9:
+        o.append(f'<line x1="{L}" x2="{W-R}" y1="{y(t):.1f}" y2="{y(t):.1f}" stroke="{GRID}"/><text x="{L-6}" y="{y(t)+4:.1f}" text-anchor="end" font-size="14" fill="{MUTED}">{t:g}</text>')
+        t += step
+    for i, m in enumerate(ms):
+        x0 = L + slot * i; cx = x0 + slot / 2
+        if m[5:] == "01":
+            if i: o.append(f'<line x1="{x0:.1f}" x2="{x0:.1f}" y1="14" y2="{H-2}" stroke="#46525f"/>')
+            o.append(f'<text x="{x0+4:.1f}" y="20" font-size="18" font-weight="800" fill="#fff">{m[:4]}</text>')
+        elif m[5:] in ("04", "07", "10"): o.append(qline(x0, T - 30, T + h))
+        val = v.get(m)
+        if val is None: continue
+        est = m == est_m
+        tip = f"{full(m)}{' 예상' if est else ''} · {val:,.1f} mil USD"
+        bar = (f'<rect x="{cx-bw/2:.1f}" y="{y(val):.1f}" width="{bw:.1f}" height="{max(1,y(0)-y(val)):.1f}" fill="{YEL}" fill-opacity=".2" stroke="{YEL}" stroke-width="1.5" stroke-dasharray="4 2"/>' if est
+               else f'<rect class="b" x="{cx-bw/2:.1f}" y="{y(val):.1f}" width="{bw:.1f}" height="{max(1,y(0)-y(val)):.1f}" fill="{BLUE}"/>')
+        o.append(f'<g class="slot" data-tip="{esc(tip)}"><rect x="{x0:.1f}" y="{T-40}" width="{slot:.1f}" height="{h+40+B}" fill="transparent"/>{bar}'
+                 f'<text class="v" transform="translate({cx+fs*.36:.1f},{y(val)-4:.1f}) rotate(-90)" font-size="{fs}" font-weight="700" fill="{YEL if est else "#fff"}">{val:,.1f}</text>'
+                 f'<text class="x" transform="translate({cx+4:.1f},{T+h+6}) rotate(-90)" text-anchor="end" font-size="11.5" fill="{YEL if est else "#d5dde5" if m[5:] in QEND else MUTED}" font-weight="{800 if est else 700 if m[5:] in QEND else 400}">{date(m)}{" E" if est else ""}</text></g>')
+    return "<div class=\"rpc\">" + "".join(o) + "</svg></div>"
+
+def strip_yoy(ms, yv, est_m=None, W=1240, h=300, fs=13.5, lo=-100, hi=200):
+    L, R, T, B = 50, 8, 70, 78
+    n = len(ms); pw = W - L - R; slot = pw / n
+    H = T + h + B
+    clamp = lambda val: max(lo, min(hi, val))
+    y = lambda val: T + h - h * (clamp(val) - lo) / (hi - lo)
+    o = [f'<svg class="pc strip" viewBox="0 0 {W} {H}" width="100%" role="img">']
+    for t in range(lo, hi + 1, 50):
+        o.append(f'<line x1="{L}" x2="{W-R}" y1="{y(t):.1f}" y2="{y(t):.1f}" stroke="{"#5f6b77" if t == 0 else GRID}"/><text x="{L-6}" y="{y(t)+4:.1f}" text-anchor="end" font-size="14" fill="{MUTED}">{t}%</text>')
+    for i, m in enumerate(ms):
+        x0 = L + slot * i
+        if m[5:] == "01":
+            if i: o.append(f'<line x1="{x0:.1f}" x2="{x0:.1f}" y1="14" y2="{H-2}" stroke="#46525f"/>')
+            o.append(f'<text x="{x0+4:.1f}" y="20" font-size="18" font-weight="800" fill="#fff">{m[:4]}</text>')
+        elif m[5:] in ("04", "07", "10"): o.append(qline(x0, T - 30, T + h))
+    pts = [(L + slot * (i + .5), m, yv.get(m)) for i, m in enumerate(ms)]
+    act = [(x, y(val)) for x, m, val in pts if val is not None and m != est_m]
+    o.append(f'<polyline fill="none" stroke="{LB}" stroke-width="2.2" points="{" ".join(f"{a:.1f},{b:.1f}" for a, b in act)}"/>')
+    real = [(x, m, val) for x, m, val in pts if val is not None]
+    if est_m and len(real) > 1 and real[-1][1] == est_m:
+        (x1, _, v1), (x2, _, v2) = real[-2], real[-1]
+        o.append(f'<line x1="{x1:.1f}" y1="{y(v1):.1f}" x2="{x2:.1f}" y2="{y(v2):.1f}" stroke="{YEL}" stroke-width="2" stroke-dasharray="4 3"/>')
+    for i, (x, m, val) in enumerate(pts):
+        est = m == est_m
+        lab = ""
+        if val is not None:
+            tip = f"{full(m)}{' 예상' if est else ''} · {fmt(val)}%"
+            out = val != clamp(val)
+            dot = f'<circle class="d" cx="{x:.1f}" cy="{y(val):.1f}" r="3.4" fill="{"#161d25" if est else LB}" stroke="{YEL if est else "#fff" if out else "none"}" stroke-width="1.6"/>'
+            if val >= 0:
+                lab = f'<text class="v" transform="translate({x+fs*.36:.1f},{y(val)-6:.1f}) rotate(-90)" font-size="{fs}" font-weight="700" fill="{YEL if est else LB}">{fmt(val)}%</text>'
+            else:
+                lab = f'<text class="v" transform="translate({x+fs*.36:.1f},{y(val)+6:.1f}) rotate(-90)" text-anchor="end" font-size="{fs}" font-weight="700" fill="{YEL if est else "#ED7D31"}">{fmt(val)}%</text>'
+        else:
+            tip, dot = f"{full(m)} · —", ""
+        o.append(f'<g class="slot" data-tip="{esc(tip)}"><rect x="{x-slot/2:.1f}" y="{T-40}" width="{slot:.1f}" height="{h+40+B}" fill="transparent"/>{dot}{lab}'
+                 f'<text class="x" transform="translate({x+4:.1f},{T+h+6}) rotate(-90)" text-anchor="end" font-size="11.5" fill="{YEL if est else "#d5dde5" if m[5:] in QEND else MUTED}" font-weight="{800 if est else 700 if m[5:] in QEND else 400}">{date(m)}{" E" if est else ""}</text></g>')
+    return "<div class=\"rpc\">" + "".join(o) + "</svg></div>"
+
+def series_block(name, vals_k, yoys, est_m=None, est_v=None, est_y=None):
+    """vals_k: dict m->천 달러. PC: 2018~최신 한 줄로 쭉, 폰: 1년씩 줄."""
+    ms = [m for m in months if m >= "2019-01"] + ([est_m] if est_m else [])
+    v = {m: vals_k[m] / 1000 for m in months if m in vals_k}
+    yv = {m: yoys.get(m) for m in months}
+    if est_m: v[est_m] = est_v / 1000; yv[est_m] = est_y
+    top = max(v.values())
+    by_year = {}
+    for m in ms: by_year.setdefault(m[:4], []).append(m)
+    yrs = sorted(by_year)
+    bars_m = "".join(f'<div class="row rm">{bars_svg(by_year[y], v, top, W=360, n_slots=12, fs=14, cls="m", est_m=est_m, h=180)}</div>' for y in yrs)
+    yoy_ms = [m for m in ms if m >= "2019-01"]
+    yoy_m = "".join(f'<div class="row rm">{yoy_svg(by_year[y], yv, W=360, n_slots=12, fs=13.5, cls="m", est_m=est_m, h=160)}</div>' for y in yrs if any(yv.get(m) is not None for m in by_year[y]))
+    return (card(f"{name} 월별 수출액", "(단위: mil USD)", "", strip_bars(ms, v, est_m) + bars_m)
+            + card(f"{name} 수출 성장률", "(YoY)", "", strip_yoy(yoy_ms, yv, est_m) + yoy_m, "-100% ~ +200% 밖 값은 끝에 흰 테두리 점(라벨은 실제 값)"))
+
+
+# ---------- 분기별 (달력 분기, 3개월 다 찬 분기만) ----------
+def quarters_of(vals_k):
+    qs = {}
+    for m in months:
+        y, mo = int(m[:4]), int(m[5:])
+        qs.setdefault((y, (mo - 1) // 3 + 1), []).append(vals_k.get(m, 0))
+    return {k: sum(v) for k, v in qs.items() if len(v) == 3}
+
+
+def estimate_quarter(vals_k):
+    """진행 중 분기(1~2개월만 나온 분기) 예상: 계절성 고려 4가지 방법의 중간값(천 달러)."""
+    import statistics as st
+    y, mo = int(latest[:4]), int(latest[5:])
+    q = (mo - 1) // 3 + 1; first = (q - 1) * 3 + 1
+    have = [f"{y}-{m:02d}" for m in range(first, mo + 1)]
+    rest = [f"{y}-{m:02d}" for m in range(mo + 1, first + 3)]
+    if not rest: return None                                    # 분기 다 참
+    act = sum(vals_k.get(m, 0) for m in have)
+    py = lambda m: f"{int(m[:4])-1}{m[4:]}"
+    lyq = sum(vals_k.get(py(m), 0) for m in have + rest)
+    lyhave = sum(vals_k.get(py(m), 0) for m in have)
+    if not lyq or not lyhave: return None
+    shares = []
+    for yy in range(years[0], y):
+        tot = sum(vals_k.get(f"{yy}-{m:02d}", 0) for m in range(first, first + 3))
+        part = sum(vals_k.get(f"{yy}-{m:02d}", 0) for m in range(first, mo + 1))
+        if tot: shares.append(part / tot)
+    l3 = months[-3:]
+    g3 = sum(vals_k.get(m, 0) for m in l3) / max(1, sum(vals_k.get(py(m), 0) for m in l3))
+    ytd_c = sum(vals_k.get(f"{y}-{m:02d}", 0) for m in range(1, mo + 1))
+    ytd_p = sum(vals_k.get(f"{y-1}-{m:02d}", 0) for m in range(1, mo + 1))
+    gy = ytd_c / ytd_p if ytd_p else 1
+    cand = [
+        act / st.median(shares) if shares else None,           # 나온 달 ÷ 예년 그 달들이 분기에서 차지한 비중
+        lyq * act / lyhave,                                     # 작년 같은 분기 × 나온 달 YoY
+        lyq * g3,                                               # 작년 같은 분기 × 최근 3개월 YoY
+        act + sum(vals_k.get(py(m), 0) for m in rest) * gy,     # 나온 달 + 남은 달(작년 같은 달 × 누적 YoY)
+    ]
+    if vals_k is M and EST_M in rest:                           # 다음 달 예상치가 있으면 그것도 반영
+        cand.append(act + EST_V + sum(vals_k.get(py(m), 0) for m in rest if m != EST_M) * gy)
+    cand = [c for c in cand if c]
+    return (y, q), round(st.median(cand)), len(have), lyq
+
+def qlabel(k): return f"{k[1]}Q{str(k[0])[2:]}"
+
+def qchart(keys, vals, kind, W, fs, cls, h, top=None, est_k=None, est_note=""):
+    """kind='bar'(백만 달러) | 'yoy'(%). 값 라벨 가로, 분기 라벨 세로, 연도 구분선, 마우스 올리면 노랑."""
+    L, R, T, B = (52, 8, 44, 60) if cls == "pc" else (34, 6, 36, 46)
+    n = len(keys); pw = W - L - R; slot = pw / n; bw = min(slot * .7, 30)
+    H = T + h + B
+    if kind == "bar":
+        hi, step = nice_max(top or max(vals[k] for k in keys)); lo = 0
+        ticks = []; t = 0
+        while t <= hi + 1e-9: ticks.append(t); t += step
+    else:
+        lo, hi = -50, 150
+        ticks = list(range(lo, hi + 1, 50))
+    clamp = lambda v: max(lo, min(hi, v))
+    y = lambda v: T + h - h * (clamp(v) - lo) / (hi - lo)
+    o = [f'<svg class="{cls}" viewBox="0 0 {W} {H}" width="100%" role="img">']
+    for t in ticks:
+        lab = f"{t:g}" if kind == "bar" else f"{t}%"
+        o.append(f'<line x1="{L}" x2="{W-R}" y1="{y(t):.1f}" y2="{y(t):.1f}" stroke="{"#5f6b77" if (kind != "bar" and t == 0) else GRID}"/><text x="{L-6}" y="{y(t)+4:.1f}" text-anchor="end" font-size="{fs*.85:.1f}" fill="{MUTED}">{lab}</text>')
+    for i, k in enumerate(keys):
+        x0 = L + slot * i
+        if k[1] == 1 or i == 0:
+            if i: o.append(f'<line x1="{x0:.1f}" x2="{x0:.1f}" y1="{T-26}" y2="{H-2}" stroke="#46525f"/>')
+            o.append(f'<text x="{x0+4:.1f}" y="{T-12}" font-size="{fs*1.05:.1f}" font-weight="800" fill="#fff">{k[0]}</text>')
+    pts = [(L + slot * (i + .5), k, vals.get(k)) for i, k in enumerate(keys)]
+    if kind == "yoy":
+        seg = [(x, y(v)) for x, k, v in pts if v is not None and k != est_k]
+        o.append(f'<polyline fill="none" stroke="{LB}" stroke-width="2.6" points="{" ".join(f"{a:.1f},{b:.1f}" for a, b in seg)}"/>')
+        if est_k and len(pts) > 1 and pts[-1][1] == est_k and pts[-2][2] is not None and pts[-1][2] is not None:
+            o.append(f'<line x1="{pts[-2][0]:.1f}" y1="{y(pts[-2][2]):.1f}" x2="{pts[-1][0]:.1f}" y2="{y(pts[-1][2]):.1f}" stroke="{YEL}" stroke-width="2.2" stroke-dasharray="5 3"/>')
+    for j, (x, k, v) in enumerate(pts):
+        est = k == est_k
+        inner = ""
+        if v is not None:
+            if kind == "bar":
+                tip = f"{k[0]}년 {k[1]}분기{' 예상' if est else ''} · {v:,.1f} mil USD{(' (' + est_note + ')') if est else ''}"
+                inner = ((f'<rect x="{x-bw/2:.1f}" y="{y(v):.1f}" width="{bw:.1f}" height="{max(1,y(0)-y(v)):.1f}" fill="{YEL}" fill-opacity=".18" stroke="{YEL}" stroke-width="2" stroke-dasharray="5 3"/>' if est
+                          else f'<rect class="b" x="{x-bw/2:.1f}" y="{y(v):.1f}" width="{bw:.1f}" height="{max(1,y(0)-y(v)):.1f}" fill="{BLUE}"/>')
+                         + f'<text class="v" x="{x:.1f}" y="{y(v)-6:.1f}" text-anchor="middle" font-size="{fs}" font-weight="700" fill="{YEL if est else "#fff"}">{v:,.1f}</text>')
+            else:
+                tip = f"{k[0]}년 {k[1]}분기{' 예상' if est else ''} · {fmt(v)}%"
+                nb = [pts[q][2] for q in (j - 1, j + 1) if 0 <= q < len(pts) and pts[q][2] is not None]
+                below = v < 0 or (nb and v < min(nb))
+                out = v != clamp(v)
+                inner = (f'<circle class="d" cx="{x:.1f}" cy="{y(v):.1f}" r="{5 if est else 4}" fill="{"#161d25" if est else LB}" stroke="{YEL if est else "#fff" if out else "none"}" stroke-width="2"/>'
+                         f'<text class="v" x="{x:.1f}" y="{y(v) + (fs + 5 if below else -8):.1f}" text-anchor="middle" font-size="{fs*.95:.1f}" font-weight="700" fill="{YEL if est else "#ED7D31" if v < 0 else LB}">{fmt(v)}%</text>')
+        else:
+            tip = f"{k[0]}년 {k[1]}분기 · —"
+        o.append(f'<g class="slot" data-tip="{esc(tip)}"><rect x="{x-slot/2:.1f}" y="{T-30}" width="{slot:.1f}" height="{h+30+B}" fill="transparent"/>{inner}'
+                 f'<text class="x" transform="translate({x+fs*.32:.1f},{T+h+6}) rotate(-90)" text-anchor="end" font-size="{fs*.9:.1f}" fill="{YEL if est else MUTED}" font-weight="{800 if est else 400}">{qlabel(k)}{"E" if est else ""}</text></g>')
+    return "".join(o) + "</svg>"
+
+def quarter_block(name, vals_k, with_est=False):
+    q = quarters_of(vals_k)
+    keys = sorted(q)
+    qv = {k: q[k] / 1000 for k in keys}                       # 백만 달러
+    qy = {k: chg(q[k], q.get((k[0] - 1, k[1]))) for k in keys}
+    ek, note = None, ""
+    if with_est:
+        e = estimate_quarter(vals_k)
+        if e:
+            ek, ev, nh, lyq = e
+            keys = keys + [ek]; qv[ek] = ev / 1000; qy[ek] = chg(ev, lyq)
+            fm = (ek[1] - 1) * 3 + 1
+            note = f"{'·'.join(str(m) for m in range(fm, fm + nh))}월 실적 + {'·'.join(str(m) for m in range(fm + nh, fm + 3))}월 계절성 추정"
+    ykeys = [k for k in keys if qy[k] is not None]
+    keys = [k for k in keys if k[0] >= 2019]
+    rows = [keys[i:i + 12] for i in range(0, len(keys), 12)]
+    yrows = [ykeys[i:i + 12] for i in range(0, len(ykeys), 12)]
+    top = max(qv[k] for k in keys)
+    bars = (f'<div class="rpc">{qchart(keys, qv, "bar", 1240, 16, "pc", 340, None, ek, note)}</div>'
+            + "".join(f'<div class="row rm">{qchart(r, qv, "bar", 360, 12.5, "m", 180, top, ek, note)}</div>' for r in rows))
+    yoys = (f'<div class="rpc">{qchart(ykeys, qy, "yoy", 1240, 15.5, "pc", 300, None, ek, note)}</div>'
+            + "".join(f'<div class="row rm">{qchart(r, qy, "yoy", 360, 12.5, "m", 160, None, ek, note)}</div>' for r in yrows))
+    en = f" · 점선 = {qlabel(ek)} 예상({note}, 자체 추정 중간값, 회사 공식 수치 아님)" if ek else ""
+    return (card(f"{name} 분기 수출액", "(단위: mil USD)", "", bars, en.lstrip(" ·") if ek else "")
+            + card(f"{name} 분기 수출 성장률", "(YoY)", "", yoys, "-50% ~ +150% 밖 값은 끝에 흰 테두리 점(라벨은 실제 값)" + en))
+
+# ---------- 패널 1: 인바디 ----------
+p1 = f'''<section class="panel"><div class="eyebrow">HS 901819 / 서울 강남구 신고분 · 2018~2019년은 천안 신고분 합산</div><h2>인바디 체성분분석기 수출</h2>
+<div class="vm">{series_block("인바디", M, yoy, EST_M, EST_V, chg(EST_V, M.get(prior(EST_M))) if EST_M else None)}
+<div class="cnote">점선 막대 = {date(EST_M) if EST_M else ""} 예상(자체 추정 5가지의 중간값, 회사 공식 수치 아님)</div></div>
+<div class="vq">{quarter_block("인바디", M, with_est=True)}</div>
+</section>'''
+
+# ---------- 패널 2: 나라별 — 전 나라 한 차트 꺾은선(범례 눌러 켜고 끄기) ----------
+CH = D["country_hs10"]
+CORDER = [c for c in ["미국", "네덜란드", "일본", "중국", "브라질"] if c in CH]
+CCOL = {"미국": "#FFCB05", "네덜란드": "#5B9BD5", "일본": "#ED7D31", "중국": "#E15759", "브라질": "#59A14F",
+        "인도": "#B07AA1", "멕시코": "#76B7B2", "호주": "#FF9DA7", "기타": "#A0AAB4"}
+cser = {c: [CH[c].get(m, 0) for m in months] for c in CORDER}
+cser["기타"] = [CH["전체"].get(m, 0) - sum(cser[c][i] for c in CORDER) for i, m in enumerate(months)]
+NAMES = CORDER + ["기타"]
+def _yoy_list(vals, lag):
+    return [None if i < lag or not vals[i - lag] else round((vals[i] / vals[i - lag] - 1) * 100, 1) for i in range(len(vals))]
+qkeys = sorted(quarters_of({m: 0 for m in months}))
+def _q(vals):
+    d = {m: v for m, v in zip(months, vals)}
+    q = quarters_of(d); return [q[k] for k in qkeys]
+CDATA = {
+    "m": {"x": [date(m) for m in months], "yr": [m[:4] if m[5:] == "01" else "" for m in months],
+          "full": [full(m) for m in months], "unit": "mil USD", "div": 1000, "dg": 1,
+          "s": {n: cser[n] for n in NAMES}, "y": {n: _yoy_list(cser[n], 12) for n in NAMES}, "cap": [-100, 300]},
+    "q": {"x": [qlabel(k) for k in qkeys], "yr": [str(k[0]) if k[1] == 1 else "" for k in qkeys],
+          "full": [f"{k[0]}년 {k[1]}분기" for k in qkeys], "unit": "mil USD", "div": 1000, "dg": 1,
+          "s": {n: _q(cser[n]) for n in NAMES}, "y": {n: _yoy_list(_q(cser[n]), 4) for n in NAMES}, "cap": [-100, 200]},
+    "names": NAMES, "col": CCOL, "off": [n for n in NAMES if n not in ("미국", "네덜란드", "일본")],
+}
+legend_html = '<div class="lg">' + "".join(f'<button class="lgi" data-n="{esc(n)}"><i style="background:{CCOL[n]}"></i>{esc(n)}</button>' for n in NAMES) + '<button class="lgall">전체 켜기</button><button class="lgnone">전체 끄기</button></div>'
+p2 = f'''<section class="panel" id="sec-country"><div class="eyebrow">전국 HS 9018198000 / 인바디 단독 아님 · 범례를 누르면 켜고 끔</div><h2>나라별 수출</h2>
+<div class="vtog ctog"><button class="on" data-v="q">분기별</button><button data-v="m">월별</button></div>
+<div class="ccard"><div class="ctitle"><b>나라별 수출액</b><span class="cunit">(단위: mil USD)</span></div>{legend_html}<div class="lc" data-k="val"></div></div>
+<div class="ccard"><div class="ctitle"><b>나라별 수출 성장률</b><span class="cunit">(YoY)</span></div>{legend_html}<div class="lc" data-k="yoy"></div><div class="cnote">축 밖 값은 축 끝에 붙여 그림(툴팁은 실제 값) · 나라별은 한 번에 크게 선적하는 달이 많아 들쭉날쭉</div></div>
+</section>'''
+
+# ---------- 패널 3: 관세청 수출 vs 인바디 수출 매출 (억 원, 분기) ----------
+# 사업보고서 '매출실적' 표 수출 합계(연결 기준, 누적) — 천원, 달러
+REV_CUM = D.get("rev_cum", {})
+rev_q = {}
+for y in range(2020, LY + 1):
+    prev = (0, 0)
+    for qn in (1, 2, 3, 4):
+        c = REV_CUM.get(f"{y}Q{qn}")
+        if not c: break
+        rev_q[(y, qn)] = (c[0] - prev[0], c[1] - prev[1]); prev = c
+cq = quarters_of(M)
+cmp_keys = [k for k in sorted(cq) if k in rev_q]
+fx = {k: rev_q[k][0] * 1000 / rev_q[k][1] for k in cmp_keys}            # 원/달러(회사 장부 환율)
+eok = lambda krw: krw / 1e8
+cust = {k: eok(cq[k] * 1000 * fx[k]) for k in cmp_keys}
+cons = {k: eok(rev_q[k][0] * 1000) for k in cmp_keys}
+ofs = {tuple(map(int, k.split("Q"))): v for k, v in D.get("ofs_export_eok", {}).items()}
+ek = None
+eq = estimate_quarter(M)
+if eq and cmp_keys:
+    ek, ev = eq[0], eq[1]
+    cust[ek] = eok(ev * 1000 * fx[cmp_keys[-1]])
+    import statistics as _st
+    last4 = cmp_keys[-4:]
+    r_cons = _st.median(cust[k] / cons[k] for k in last4)          # 최근 4개 분기 '관세청 ÷ 매출' 비율 중간값
+    cons[ek] = cust[ek] / r_cons
+    o4 = [k for k in last4 if k in ofs]
+    if o4:
+        r_ofs = _st.median(cust[k] / ofs[k] for k in o4)
+        ofs[ek] = cust[ek] / r_ofs
+keys3 = cmp_keys + ([ek] if ek else [])
+def _ser(d): return [round(d[k]) if k in d else None for k in keys3]
+def _yy(d): return [round((d[k] / d[(k[0]-1, k[1])] - 1) * 100) if k in d and (k[0]-1, k[1]) in d and d[(k[0]-1, k[1])] else None for k in keys3]
+N1, N2, N3 = "수출데이터", "실제 연결 수출", "실제 별도 수출 (추정)"
+CMP = {"q": {"x": [qlabel(k) + ("E" if k == ek else "") for k in keys3], "yr": [str(k[0]) if k[1] == 1 else "" for k in keys3],
+             "full": [f"{k[0]}년 {k[1]}분기" + (" 예상" if k == ek else "") for k in keys3],
+             "unit": "억 원", "div": 1, "dg": 0, "cap": [-60, 120],
+             "s": {N1: _ser(cust), N2: _ser(cons), N3: _ser(ofs)},
+             "y": {N1: _yy(cust), N2: _yy(cons), N3: _yy(ofs)},
+             "r": {N2: [round(cust[k] / cons[k] * 100) if k in cons and k in cust and k != ek else None for k in keys3],
+                   N3: [round(cust[k] / ofs[k] * 100) if k in ofs and k in cust and k != ek else None for k in keys3]},
+             "note": [f"환율 {fx[k]:,.0f}원/$ (회사 장부)" if k in fx else "관세청 예상 ÷ 최근 4개 분기 '관세청÷매출' 비율 중간값" for k in keys3]},
+       "names": [N1, N2, N3], "col": {N1: "#FFCB05", N2: "#5B9BD5", N3: "#ED7D31"}, "off": []}
+def _lg(names, col, allbtn=True):
+    return '<div class="lg">' + "".join(f'<button class="lgi" data-n="{esc(n)}"><i style="background:{col[n]}"></i>{esc(n)}</button>' for n in names) + ('<button class="lgall">전체 켜기</button><button class="lgnone">전체 끄기</button>' if allbtn else "") + "</div>"
+_cl = _lg(CMP["names"], CMP["col"], False)
+_rl = _lg([N2, N3], CMP["col"], False)
+p3 = f'''<section class="panel" id="sec-cmp"><div class="eyebrow">수출데이터 = 관세청 강남구 HS 901819(달러 → 회사 장부 환율로 원화 환산) · 분기</div><h2>수출데이터 vs 실제 수출</h2>
+<div class="ccard"><div class="ctitle"><b>분기 금액</b><span class="cunit">(단위: 억 원)</span></div>{_cl}<div class="lc" data-k="val"></div></div>
+<div class="ccard"><div class="ctitle"><b>분기 YoY</b><span class="cunit">(%)</span></div>{_cl}<div class="lc" data-k="yoy"></div></div>
+<div class="ccard"><div class="ctitle"><b>수출데이터 ÷ 실제 수출</b><span class="cunit">(%)</span></div>{_rl}<div class="lc" data-k="ratio"></div>
+<div class="cnote">실제 연결 수출 = 해외 법인 판매가(마진 포함)라 수출데이터보다 큼 · 실제 별도 수출 (추정) 계산 방법은 맨 아래 · {qlabel(ek) + "E = 관세청 예상치를 최근 4개 분기 비율 중간값으로 나눠 매출 추정(자체 추정, 회사 공식 수치 아님)" if ek else ""}</div></div>
+</section>'''
+
+# ---------- 패널 4: 실제 별도 수출(추정) 계산 방법 도식 ----------
+DOM = D.get("dom_cum", {})
+def _dom_q(k):
+    y, n = k
+    c = DOM.get(f"{y}Q{n}"); p = DOM.get(f"{y}Q{n-1}") if n > 1 else 0
+    return None if c is None or p is None else (c - p) * 1000 / 1e8
+mk = next((k for k in reversed(cmp_keys) if k in ofs and _dom_q(k) is not None), None)
+def mech_svg(W, fs, cls):
+    dom, ex, cn, cu = _dom_q(mk), ofs[mk], cons[mk], cust[mk]
+    L = 150 if cls == "pc" else 76
+    sc = (W - L - 20) / (dom + cn)
+    bh, gap = (54 if cls == "pc" else 40), (46 if cls == "pc" else 40)
+    y1, y2, y3 = 20, 20 + bh + gap, 20 + 2 * (bh + gap)
+    def box(x, y, w, col, txt, dark=False):
+        return (f'<rect x="{x:.1f}" y="{y}" width="{w:.1f}" height="{bh}" fill="{col}"/>'
+                f'<text x="{x + w/2:.1f}" y="{y + bh/2 + fs*.36:.1f}" text-anchor="middle" font-size="{fs}" font-weight="800" fill="{"#0f1419" if dark else "#fff"}">{txt}</text>')
+    o = [f'<svg class="{cls}" viewBox="0 0 {W} {y3 + bh + 20}" width="100%" style="font-family:inherit">']
+    for yy, lab in ((y1, "본사 매출"), (y2, "연결 매출"), (y3, "수출데이터")):
+        o.append(f'<text x="0" y="{yy + bh/2 + fs*.36:.1f}" font-size="{fs}" font-weight="800" fill="#fff">{lab}</text>')
+    o.append(box(L, y1, dom * sc, "#46525f", f"국내 {dom:,.0f}" if cls == "pc" else f"{dom:,.0f}"))
+    o.append(box(L + dom * sc + 2, y1, ex * sc - 2, "#ED7D31", f"별도 수출 {ex:,.0f}" if cls == "pc" else f"{ex:,.0f}", True))
+    o.append(box(L, y2, dom * sc, "#46525f", f"국내 {dom:,.0f}" if cls == "pc" else f"{dom:,.0f}"))
+    o.append(box(L + dom * sc + 2, y2, cn * sc - 2, "#5B9BD5", f"연결 수출 {cn:,.0f} (해외 법인 판매가)" if cls == "pc" else f"연결 수출 {cn:,.0f}", True))
+    o.append(box(L + dom * sc + 2, y3, cu * sc - 2, "#FFCB05", f"수출데이터 {cu:,.0f}" if cls == "pc" else f"{cu:,.0f}", True))
+    xm = L + dom * sc / 2
+    o.append(f'<line x1="{xm:.1f}" y1="{y1 + bh}" x2="{xm:.1f}" y2="{y2}" stroke="#9aa7b4" stroke-width="2" stroke-dasharray="5 4"/>')
+    o.append(f'<text x="{xm + 10:.1f}" y="{y1 + bh + gap/2 + fs*.36:.1f}" font-size="{fs*.85:.1f}" fill="#9aa7b4">국내는 둘이 같음(공시된 연결 내수 사용)</text>')
+    return "".join(o) + "</svg>"
+if mk:
+    _d, _e, _cu = _dom_q(mk), ofs[mk], cust[mk]
+    p4 = f'''<section class="panel" id="sec-mech"><div class="eyebrow">{qlabel(mk)} 실제 숫자 · 억 원</div><h2>실제 별도 수출 (추정) 계산 방법</h2>
+<div class="ccard">{mech_svg(1000, 19, "pc")}{mech_svg(360, 12.5, "m")}
+<ol class="steps">
+<li><b>본사 매출</b> = 국내 판매 + 해외로 보낸 수출 · DART 별도 재무제표에 나옴 ({_d + _e:,.0f})</li>
+<li><b>국내 판매</b>는 연결 내수와 거의 같음 · DART 매출실적 표에 나옴 ({_d:,.0f})</li>
+<li><b>실제 별도 수출 (추정)</b> = 본사 매출 − 연결 내수 = {_d + _e:,.0f} − {_d:,.0f} = <b class="o">{_e:,.0f}</b></li>
+<li>수출데이터(관세청)도 본사가 배에 실은 값이라 같은 기준 → {_cu:,.0f} ÷ {_e:,.0f} = <b class="y">{_cu / _e * 100:.0f}%</b></li>
+<li>실제 연결 수출은 해외 법인이 현지에서 다시 판 값(마진 포함)이라 훨씬 큼 → 비교 기준으로 안 씀</li>
+</ol></div></section>'''
+else:
+    p4 = ""
+
+CSS = """:root{color-scheme:dark;--bg:#0f1419;--panel:#161d25;--line:#2a3542;--muted:#9aa7b4;--yellow:#FFCB05}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#fff;font-family:'42dot Sans',sans-serif;font-size:19px;line-height:1.55}
+a{color:var(--muted);text-decoration:none}
+header,main{max-width:1720px;margin:auto;padding:0 28px}
+header{padding-top:30px;padding-bottom:20px;border-bottom:1px solid var(--line);margin-bottom:22px}
+.brandline{display:flex;justify-content:space-between;font-size:15px;letter-spacing:.08em;color:var(--muted)}
+h1{font-size:48px;line-height:1.25;letter-spacing:-1.5px;margin:18px 0 8px;display:flex;align-items:center;gap:16px}
+.flag{font-size:17px;color:var(--bg);background:var(--yellow);padding:4px 10px}
+.statusline{display:flex;gap:18px;flex-wrap:wrap;color:var(--muted);font-size:17px}.badge{color:var(--yellow);font-weight:700}
+.panel{background:var(--panel);border:1px solid var(--line);padding:26px 26px 18px;margin-bottom:24px}
+.eyebrow{color:var(--muted);font-size:17px;margin-bottom:4px}
+.panel h2{font-size:34px;letter-spacing:-1px;margin:0 0 6px;border-left:5px solid var(--yellow);padding-left:14px}
+.ccard{background:#121921;border:1px solid var(--line);padding:18px 16px 10px;margin-top:18px}
+.ctitle{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:6px}
+.ctitle b{font-size:26px;font-weight:800}.cunit{color:var(--muted);font-size:19px}
+.cbadge{border:1px solid #3d6a99;color:#8cc0f0;font-size:16px;font-weight:700;padding:2px 10px;border-radius:4px}
+.row{border-bottom:1px dashed #233040;padding:6px 0}.row:last-child{border-bottom:0}
+.row svg{display:block;width:100%;height:auto;font-family:inherit}.row svg text{font-family:inherit}
+.rm{display:none}
+.ccard rect.bar:hover{fill:var(--yellow)}.slot{cursor:pointer}.slot:hover .b{fill:var(--yellow)}.slot:hover .v,.slot:hover .x{fill:var(--yellow)}.slot:hover .d{fill:var(--yellow);r:6px}.slot:hover rect[fill=transparent]{fill:#ffffff0d}
+.cnote{color:var(--muted);font-size:16px;margin-top:8px}
+.vtog{display:flex;gap:0;margin-top:16px}.vtog button{background:var(--bg);color:#fff;border:1px solid var(--line);padding:10px 26px;font-size:19px;font-weight:700;font-family:inherit;cursor:pointer}.vtog button.on{background:var(--yellow);color:#0f1419;border-color:var(--yellow)}body.q .vm{display:none}body:not(.q) .vq{display:none}.lg{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}.lgi,.lgall,.lgnone{background:var(--bg);color:#fff;border:1px solid var(--line);padding:8px 14px;font-size:18px;font-family:inherit;cursor:pointer;display:flex;align-items:center;gap:7px}.lgi i{width:14px;height:14px;display:inline-block;border-radius:2px}.lgi.off{opacity:.35;text-decoration:line-through}.lgall,.lgnone{color:var(--muted);font-size:14px}.lc{min-height:300px}.lc text.pl{paint-order:stroke;stroke:#121921;stroke-width:4px;stroke-linejoin:round}.ltip{position:absolute;display:none;pointer-events:none;background:#fff;color:#0f1419;padding:12px 14px;font-size:17px;min-width:190px;box-shadow:0 4px 20px #0009;z-index:5}.ltip b{display:block;margin-bottom:4px}.ltip div{display:flex;align-items:center;gap:6px;line-height:1.5}.ltip i{width:10px;height:10px;display:inline-block;border-radius:2px}.ltip span{margin-left:auto;padding-left:14px;font-weight:700}.back{display:inline-block;color:#9aa7b4;font-size:16px;font-weight:700;text-decoration:none;margin:0 0 6px}.back:hover{color:#FFCB05}.steps{margin:18px 0 4px;padding-left:26px;font-size:19px;line-height:1.9}.steps b{color:#fff}.steps b.o{color:#ED7D31}.steps b.y{color:#FFCB05}#sec-mech svg.m{display:none}.chips{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0 0}
+.chip{background:var(--bg);color:#fff;border:1px solid var(--line);padding:10px 18px;font-size:18px;font-family:inherit;cursor:pointer}
+.chip.on{border-color:var(--yellow);color:var(--yellow);font-weight:800}
+footer{color:var(--muted);padding:18px 0 40px;font-size:15px}
+.tooltip{position:fixed;pointer-events:none;background:#fff;color:#0f1419;padding:12px 16px;font-size:19px;font-weight:700;z-index:10;box-shadow:0 4px 20px #0008;display:none}
+@media(max-width:900px){header,main{padding:0 16px}h1{font-size:40px}.panel{padding:20px 14px}}
+@media(max-width:600px){
+ .lgi,.lgall,.lgnone{padding:6px 9px;font-size:14px}.ltip{font-size:13px;min-width:140px}
+ header,main{padding:0 10px}header{padding-top:20px}h1{font-size:32px}.brandline{font-size:12px}.statusline{font-size:15px}
+ .panel{padding:16px 8px}.panel h2{font-size:26px}.eyebrow{font-size:14px}
+ .ccard{padding:12px 6px 8px}.ctitle b{font-size:20px}.cunit{font-size:15px}.cbadge{font-size:13px}
+ .rpc{display:none}.rm{display:block}
+ #sec-mech svg.pc{display:none}#sec-mech svg.m{display:block}.steps{font-size:15px;padding-left:20px}
+ .chip{padding:8px 12px;font-size:16px}.cnote{font-size:13px}
+}"""
+
+JS = """{const tt=document.createElement('div');tt.className='tooltip';document.body.appendChild(tt);
+const show=(x,y,t)=>{tt.textContent=t;tt.style.display='block';tt.style.left=Math.min(x+14,innerWidth-tt.offsetWidth-10)+'px';tt.style.top=Math.max(5,y-52)+'px'};
+document.addEventListener('mousemove',e=>{const t=e.target.closest&&e.target.closest('[data-tip]');if(!t){tt.style.display='none';return}show(e.clientX,e.clientY,t.dataset.tip)});
+document.addEventListener('touchstart',e=>{const t=e.target.closest&&e.target.closest('[data-tip]');if(!t){tt.style.display='none';return}const p=e.touches[0];show(p.clientX,p.clientY,t.dataset.tip)},{passive:true});
+document.querySelectorAll('.vtog:not(.ctog) button').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.vtog:not(.ctog) button').forEach(x=>x.classList.toggle('on',x===b));document.body.classList.toggle('q',b.dataset.v==='q')}));document.querySelectorAll('.chip').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.vtog:not(.ctog) button').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.vtog:not(.ctog) button').forEach(x=>x.classList.toggle('on',x===b));document.body.classList.toggle('q',b.dataset.v==='q')}));document.querySelectorAll('.chip').forEach(x=>x.classList.toggle('on',x===b));document.querySelectorAll('.cpane').forEach(p=>p.hidden=p.dataset.c!==b.dataset.c)}));}"""
+
+LJS = 'function LC(root,CD,CV){const on={};CD.names.forEach(n=>on[n]=!CD.off.includes(n));\nconst fmtN=(v,d)=>v==null?\'—\':v.toLocaleString(\'ko-KR\',{minimumFractionDigits:d,maximumFractionDigits:d});\nfunction nice(lo,hi){const span=hi-lo||1,raw=span/5,mag=Math.pow(10,Math.floor(Math.log10(raw)));const st=[1,2,2.5,5,10].map(s=>s*mag).find(s=>s>=raw);return {lo:Math.floor(lo/st)*st,hi:Math.ceil(hi/st)*st,st}}\nfunction draw(el){const view=CV,D=CD[view],kind=el.dataset.k,pct=kind!==\'val\',suf=pct?\'%\':\'\';\n const W=el.clientWidth;if(!W)return;const q=view===\'q\';const mob=W<600,H=mob?(q?440:330):(q?660:460),L=mob?46:72,R=q?(mob?12:24):(mob?56:80),T=34,B=q?(mob?50:60):(mob?32:40);const pw=W-L-R,ph=H-T-B,n=D.x.length;\n const src=kind===\'val\'?D.s:(kind===\'yoy\'?D.y:D.r);const names=CD.names.filter(x=>on[x]&&src[x]);const ser={};names.forEach(x=>ser[x]=src[x].map(v=>v==null?null:(kind===\'val\'?v/D.div:v)));\n let lo=0,hi=1;const all=names.flatMap(x=>ser[x]).filter(v=>v!=null);\n if(kind===\'val\'||kind===\'ratio\'){hi=Math.max(1,...all)}else{lo=Math.max(D.cap[0],Math.min(0,...all));hi=Math.min(D.cap[1],Math.max(10,...all))}\n const t=nice(lo,hi*1.06);const cl=v=>Math.max(t.lo,Math.min(t.hi,v));const tdg=t.st<1?1:0;\n const X=i=>L+pw*(n===1?.5:i/(n-1)),Y=v=>T+ph-ph*(cl(v)-t.lo)/(t.hi-t.lo);\n let s=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="display:block;font-family:inherit">`;\n for(let v=t.lo;v<=t.hi+1e-9;v+=t.st){s+=`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="${Math.abs(v)<1e-9?\'#5f6b77\':\'#2a3542\'}"/><text x="${L-8}" y="${Y(v)+5}" text-anchor="end" font-size="${mob?12:15}" fill="#9aa7b4">${fmtN(v,tdg)}${suf}</text>`}\n if(!q)D.x.forEach((x0,i)=>{if(i&&/ (4|7|10)월/.test(x0)){const x=X(i)-pw/(n-1)/2;s+=`<line x1="${x}" x2="${x}" y1="${T}" y2="${H-B}" stroke="#5a6673" stroke-dasharray="3 4"/>`}});\n D.yr.forEach((y,i)=>{if(!y)return;const x=q?X(i)-pw/(n-1)/2:X(i);if(i)s+=`<line x1="${x}" x2="${x}" y1="${T}" y2="${H-4}" stroke="#46525f"/>`;\n  if(q){s+=`<text x="${x+4}" y="${T-12}" font-size="${mob?13:17}" font-weight="800" fill="#fff">${y}</text>`}\n  else if(!mob||(+y)%2===0)s+=`<text x="${x+4}" y="${H-B+20}" font-size="${mob?13:17}" font-weight="700" fill="#9aa7b4">${y}</text>`});\n if(q)D.x.forEach((lab,i)=>{if(mob&&i%2&&i!==n-1)return;const e=/E$/.test(lab);s+=`<text transform="translate(${X(i)+4},${T+ph+8}) rotate(-90)" text-anchor="end" font-size="${mob?11.5:14}" fill="${e?\'#FFCB05\':(i===n-1?\'#fff\':\'#9aa7b4\')}" font-weight="${i===n-1||e?800:400}">${lab}</text>`});\n const ends=[],boxes=[];const fs=mob?12.5:16;const dg=pct?0:(D.dg??1);\n const hit=b=>boxes.some(o=>b.x1<o.x2&&b.x2>o.x1&&b.y1<o.y2&&b.y2>o.y1);\n names.forEach((nm,k)=>{const c=CD.col[nm];let d=\'\';ser[nm].forEach((v,i)=>{if(v==null){return}d+=(d?\'L\':\'M\')+X(i).toFixed(1)+\',\'+Y(v).toFixed(1)});\n  s+=`<path d="${d}" fill="none" stroke="${c}" stroke-width="${k===0?3:2.4}" stroke-linejoin="round"/>`;\n  if(q){ser[nm].forEach((v,i)=>{if(v==null)return;const e=/E$/.test(D.x[i]);s+=`<circle cx="${X(i)}" cy="${Y(v)}" r="${e?5:3.6}" fill="${e?\'#121921\':c}" stroke="${e?c:\'none\'}" stroke-width="2"/>`})}\n  const li=ser[nm].length-1,v=ser[nm][li];if(!q&&v!=null){s+=`<circle cx="${X(li)}" cy="${Y(v)}" r="4.5" fill="${c}"/>`;ends.push({c,v,y:Y(v)})}\n });\n if(q){\n  names.forEach(nm=>{const a=ser[nm];for(let i=0;i<a.length;i++){if(a[i]==null)continue;const x0=X(i),y0=Y(a[i]);boxes.push({x1:x0-4,x2:x0+4,y1:y0-4,y2:y0+4});\n    if(i+1<a.length&&a[i+1]!=null){const x1=X(i+1),y1=Y(a[i+1]);for(let t=.1;t<1;t+=.1){const x=x0+(x1-x0)*t,y=y0+(y1-y0)*t;boxes.push({x1:x-1.5,x2:x+1.5,y1:y-1.5,y2:y+1.5})}}}});\n  names.forEach(nm=>{const c=CD.col[nm];ser[nm].forEach((v,i)=>{if(v==null)return;const tx=fmtN(v,dg)+suf,w=tx.length*fs*.6+4,x=X(i),y=Y(v);\n   const cand=[];for(const off of [7,15,24]){cand.push({x1:x-w/2,x2:x+w/2,y1:y-off-fs,y2:y-off},{x1:x-w/2,x2:x+w/2,y1:y+off,y2:y+off+fs})}\n   const b=cand.find(o=>!hit(o)&&o.y1>T-2&&o.y2<T+ph+2&&o.x2<W);if(!b)return;boxes.push(b);\n   s+=`<text class="pl" x="${x}" y="${b.y2-2}" text-anchor="middle" font-size="${fs}" font-weight="800" fill="${c}">${tx}</text>`})})}\n ends.sort((a,b)=>a.y-b.y);for(let k=1;k<ends.length;k++){if(ends[k].y-ends[k-1].y<17)ends[k].y=ends[k-1].y+17}\n ends.forEach(e=>{s+=`<text x="${W-R+8}" y="${e.y+5}" font-size="${mob?13:16}" font-weight="800" fill="${e.c}">${fmtN(e.v,dg)}${suf}</text>`});\n s+=`<g class="hv"></g><rect class="ov" x="${L}" y="${T-20}" width="${pw}" height="${ph+20}" fill="transparent"/></svg><div class="ltip"></div>`;\n el.innerHTML=s;el.style.position=\'relative\';\n const ov=el.querySelector(\'.ov\'),hv=el.querySelector(\'.hv\'),tip=el.querySelector(\'.ltip\');\n const move=(cx,cy)=>{const r=el.getBoundingClientRect();const i=Math.max(0,Math.min(n-1,Math.round((cx-r.left-L)/pw*(n-1))));const x=X(i);\n  let g=`<line x1="${x}" x2="${x}" y1="${T}" y2="${T+ph}" stroke="#FFCB05" stroke-dasharray="3 3"/>`;\n  const rows=names.map(nm=>({nm,v:ser[nm][i]})).filter(o=>o.v!=null).sort((a,b)=>b.v-a.v);\n  rows.forEach(o=>{g+=`<circle cx="${x}" cy="${Y(o.v)}" r="5.5" fill="${CD.col[o.nm]}" stroke="#0f1419" stroke-width="2"/>`});hv.innerHTML=g;\n  tip.innerHTML=`<b>${D.full[i]}</b>`+rows.map(o=>`<div><i style="background:${CD.col[o.nm]}"></i>${o.nm}<span>${fmtN(o.v,dg)}${pct?\'%\':\' \'+D.unit}</span></div>`).join(\'\')+(D.note&&D.note[i]?`<div style="color:#666;font-size:12px">${D.note[i]}</div>`:\'\');\n  tip.style.display=\'block\';const tw=tip.offsetWidth;let lx=cx-r.left+16;if(lx+tw>W)lx=cx-r.left-tw-16;tip.style.left=Math.max(0,lx)+\'px\';tip.style.top=Math.max(0,cy-r.top-40)+\'px\'};\n ov.addEventListener(\'mousemove\',e=>move(e.clientX,e.clientY));ov.addEventListener(\'mouseleave\',()=>{hv.innerHTML=\'\';tip.style.display=\'none\'});\n ov.addEventListener(\'touchstart\',e=>{const p=e.touches[0];move(p.clientX,p.clientY)},{passive:true});ov.addEventListener(\'touchmove\',e=>{const p=e.touches[0];move(p.clientX,p.clientY)},{passive:true});\n}\nconst charts=[...root.querySelectorAll(\'.lc\')];const redraw=()=>charts.forEach(draw);\nconst syncLg=()=>root.querySelectorAll(\'.lgi\').forEach(b=>b.classList.toggle(\'off\',!on[b.dataset.n]));\nroot.querySelectorAll(\'.lgi\').forEach(b=>b.addEventListener(\'click\',()=>{on[b.dataset.n]=!on[b.dataset.n];syncLg();redraw()}));\nroot.querySelectorAll(\'.lgall\').forEach(b=>b.addEventListener(\'click\',()=>{CD.names.forEach(n=>on[n]=true);syncLg();redraw()}));\nroot.querySelectorAll(\'.lgnone\').forEach(b=>b.addEventListener(\'click\',()=>{CD.names.forEach(n=>on[n]=false);syncLg();redraw()}));\nroot.querySelectorAll(\'.ctog button\').forEach(b=>b.addEventListener(\'click\',()=>{CV=b.dataset.v;root.querySelectorAll(\'.ctog button\').forEach(x=>x.classList.toggle(\'on\',x.dataset.v===CV));redraw()}));\nsyncLg();redraw();let rt;new ResizeObserver(()=>{clearTimeout(rt);rt=setTimeout(redraw,80)}).observe(document.body);}\nLC(document.getElementById(\'sec-country\'),__CDATA__,\'q\');\nLC(document.getElementById(\'sec-cmp\'),__CMP__,\'q\');\n'.replace('__CDATA__', json.dumps(CDATA, ensure_ascii=False)).replace('__CMP__', json.dumps(CMP, ensure_ascii=False))
+
+page = f'''<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>인바디 수출 트래커</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=42dot+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet"><style>{CSS}</style></head><body>
+<header><div class="brandline"><span>WISDOM / KOREA TRADE</span><a href="https://tradedata.go.kr/cts/index.do" target="_blank" rel="noopener">관세청 수출입무역통계 ↗</a></div><h1>인바디 수출 트래커<span class="flag">KR</span></h1><div class="statusline"><span class="badge">● {date(months[0])} ~ {date(latest)}</span><span>업데이트 {esc(D["updated"])}</span></div><div class="vtog"><button class="on" data-v="m">월별</button><button data-v="q">분기별</button></div></header>
+<main><a class="back" href="../">← 수출사무라이</a>{p1}{p3}{p2}{p4}<footer>자료: 관세청 수출입무역통계(지역별 실적 · 품목×국가), 인바디 분기·사업보고서(매출실적)</footer></main>
+<script>{JS}</script><script>{LJS}</script></body></html>'''
+
+# 다음 업데이트용: 데이터와 생성기를 페이지 안에 base64로 같이 넣어 둠
+_b = lambda t: base64.b64encode(t.encode("utf-8")).decode()
+embed = (f'<script type="text/plain" id="src-data-json">{_b(json.dumps(D, ensure_ascii=False, indent=1))}</script>'
+         f'<script type="text/plain" id="src-build-py">{_b(open(os.path.abspath(__file__), encoding="utf-8").read())}</script>')
+page = page.replace("</body></html>", embed + "</body></html>")
+open(out, "w", encoding="utf-8").write(page)
+print("written", out, len(page))
