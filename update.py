@@ -6,7 +6,7 @@ GitHub Actions(.github/workflows/update.yml)가 매달 13~18일에 돌린다. �
 - 지역(시군구) 통계가 나온 달까지만 반영한다(전국은 12일경, 지역은 15일경).
 사용: python3 update.py [--check]   (--check 면 파일을 쓰지 않고 차이만 출력)
 """
-import json, sys, time, urllib.request, urllib.parse, datetime
+import json, re, sys, time, urllib.request, urllib.parse, datetime
 
 BASE = "https://tradedata.go.kr/cts/hmpg/"
 UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36"
@@ -22,9 +22,9 @@ def post(path, params):
                 "X-Requested-With": "XMLHttpRequest", "Referer": "https://tradedata.go.kr/cts/index.do"})
             t = urllib.request.urlopen(req, timeout=60).read().decode("utf-8")
             j = json.loads(t)
-            if j.get("searchresult") != "OK":
-                raise RuntimeError("searchresult=%r" % j.get("searchresult"))
-            return [x for x in j.get("items", [])[1:] if x.get("priodTitle")]
+            if "items" not in j or j.get("searchresult", "OK") != "OK":
+                raise RuntimeError("응답 이상: %r" % list(j)[:5])
+            return [x for x in j["items"] if re.fullmatch(r"\d{4}\.\d{2}", str(x.get("priodTitle") or "").strip())]
         except Exception as e:
             err = e; time.sleep(5 * (i + 1))
     raise RuntimeError("tradedata %s 실패: %s" % (path, err))
