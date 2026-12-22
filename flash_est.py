@@ -35,13 +35,16 @@ def national(fl, m, stage):
     if len(past) < 6 or not workdays(m, stage, hol): return None
     return d[m] / (frac(m) * st.median(d[k] / full[k] / frac(k) for k in past))
 
-def compute(fl, M, N, m, stage, old):
+def compute_nat(fl, N, m, stage):
+    """확정 통계 기준 전국 한 달치(천 달러)."""
     nat = national(fl, m, stage)
-    if not nat: return None
     r = [N[k] / fl["30"][k] for k in (add_m(m, -i) for i in range(1, 7)) if N.get(k) and fl["30"].get(k)]
+    return nat * st.median(r) if nat and len(r) >= 3 else None
+
+def compute(fl, M, N, m, stage, old):
+    nat = compute_nat(fl, N, m, stage)
     l3 = [add_m(m, -i) for i in (1, 2, 3)]
-    if len(r) < 3 or any(not M.get(k) or not N.get(k) for k in l3): return None
-    nat *= st.median(r)
+    if not nat or any(not M.get(k) or not N.get(k) for k in l3): return None
     v = nat * sum(M[k] for k in l3) / sum(N[k] for k in l3)
     if stage == 10 and old: v = (v + old) / 2
     return round(v), round(nat)
@@ -64,6 +67,18 @@ def estimate(D, M, m, old):
                 return {"v": r[0], "nat": r[1], "stage": stage, "src": f"{int(m[5:])}월 {word} 전국 {key} 수출", "updated": data["updated"]}
     return None
 
+def estimate_nat(D):
+    """전국 차트의 다음 달 예상. 전국 확정치가 회사(지역)보다 며칠 먼저 나와서 달을 따로 센다. {'m','v','stage','src'} 또는 None."""
+    key = (D.get("flash") or {}).get("key")
+    if not key or not os.path.exists(PATH): return None
+    fl, N = prepare(load(), key), D["country_hs10"]["전체"]
+    m = add_m(max(N), 1)
+    if not fl or m[:4] > max(fl["_hol"])[:4]: return None
+    for stage, word in ((30, "전체"), (20, "1~20일"), (10, "1~10일")):
+        v = compute_nat(fl, N, m, stage) if fl[str(stage)].get(m) else None
+        if v: return {"m": m, "v": round(v), "stage": stage, "src": f"{int(m[5:])}월 {word} 전국 {key} 수출"}
+    return None
+
 if __name__ == "__main__":   # 과거에 얼마나 맞았나
     D = json.load(open(os.path.join(os.path.dirname(PATH), "samyang", "data.json"), encoding="utf-8"))
     ser = D["series"]; N = D["country_hs10"]["전체"]
@@ -76,3 +91,6 @@ if __name__ == "__main__":   # 과거에 얼마나 맞았나
             r = compute(fl, M, N, m, stage, None) if fl[str(stage)].get(m) else None
             if r: e.append((r[0] / M[m] - 1) * 100)
         print(stage, "n", len(e), "평균 오차 %.1f%%" % (sum(map(abs, e)) / len(e)), "가장 큰 오차 %.0f%%" % max(map(abs, e)))
+    for stage in (10, 20, 30):
+        e = [(compute_nat(fl, N, m, stage) / N[m] - 1) * 100 for m in test if fl[str(stage)].get(m) and compute_nat(fl, N, m, stage)]
+        print("전국", stage, "n", len(e), "평균 오차 %.1f%%" % (sum(map(abs, e)) / len(e)), "가장 큰 오차 %.0f%%" % max(map(abs, e)))

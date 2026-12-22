@@ -70,10 +70,15 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 try:
     import flash_est
     FLASH = flash_est.estimate(D, M, EST_M, EST_V) if EST_M else None
+    FLASH_N = flash_est.estimate_nat(D)      # 전국 차트용(전국 확정치가 며칠 먼저 나와 달이 다를 수 있음)
 except ImportError:      # build.py 만 따로 떼어 쓸 때
-    FLASH = None
+    FLASH = FLASH_N = None
 if FLASH: EST_V = FLASH["v"]
 EST_SRC = FLASH["src"] + "로 계산" if FLASH else "지난 수출 흐름으로 계산"
+def flash_of(vals_k):
+    """이 자료(회사 M / 전국)의 잠정 수출 예상 (달, 값, 설명). 없으면 None."""
+    if FLASH and vals_k is M: return EST_M, EST_V, EST_SRC
+    if FLASH_N and vals_k is D.get("country_hs10", {}).get("전체"): return FLASH_N["m"], FLASH_N["v"], FLASH_N["src"] + "로 계산"
 
 # ---------- 차트 ----------
 UNIT, DIV, WORD = "mil USD", 1000, "수출"   # 본인 엑셀 지표(억원) 그릴 땐 잠깐 바꿈
@@ -216,7 +221,7 @@ def series_block(name, vals_k, yoys, est_m=None, est_v=None, est_y=None):
     yoy_m = "".join(f'<div class="row rm">{yoy_svg(by_year[y], yv, W=360, n_slots=12, fs=13.5, cls="m", est_m=est_m, lo=ylo, hi=yhi, h=120)}</div>' for y in yrs if any(yv.get(m) is not None for m in by_year[y]))
     sub = f'<div class="subt"><b>{esc(name)} {WORD + " " if WORD == "수출" else ""}성장률</b><span>(YoY)</span></div>'
     attr = bc_attr(ms, [date(m) + ("E" if m == est_m else "") for m in ms], [full(m) for m in ms], [m[:4] if m[5:] == "01" else "" for m in ms], [v.get(m) for m in ms], [yv.get(m) for m in ms], est_m)
-    en = f" · 점선 = {date(est_m)} 예상({EST_SRC}, 회사 공식 수치 아님)" if est_m else ""
+    en = f" · 점선 = {date(est_m)} 예상({(flash_of(vals_k) or (0, 0, EST_SRC))[2]}, 회사 공식 수치 아님)" if est_m else ""
     return card(f"{name} 월별 {WORD}액" if WORD == "수출" else f"{name} 월별 금액", f"(단위: {UNIT})", "",
                 '<div class="rpc bc" data-k="v"></div>' + bars_m + sub + '<div class="rpc bc" data-k="y"></div>' + yoy_m, YNOTE + en, attr)
 
@@ -259,11 +264,11 @@ def estimate_quarter(vals_k):
         lyq * g3,                                               # 작년 같은 분기 × 최근 3개월 YoY
         act + sum(vals_k.get(py(m), 0) for m in rest) * gy,     # 나온 달 + 남은 달(작년 같은 달 × 누적 YoY)
     ]
-    fv_ = {"M": EST_V, "N": FLASH["nat"]}.get("M" if vals_k is M else "N" if vals_k is D.get("country_hs10", {}).get("전체") else "") if FLASH else None
-    if fv_ and EST_M == rest[0]:                                # 잠정 수출로 본 예상: 나온 달 + 이번 달 예상 + 남은 달(작년 × 최근 3개월 YoY)
+    fe = flash_of(vals_k)
+    if fe and fe[0] == rest[0]:                                 # 잠정 수출로 본 예상: 나온 달 + 이번 달 예상 + 남은 달(작년 × 최근 3개월 YoY)
         l2 = months[-2:]
-        g = (sum(vals_k.get(m, 0) for m in l2) + fv_) / (sum(vals_k.get(py(m), 0) for m in l2) + vals_k.get(py(EST_M), 0))
-        return (y, q), round(act + fv_ + sum(vals_k.get(py(m), 0) for m in rest[1:]) * g), len(have), lyq
+        g = (sum(vals_k.get(m, 0) for m in l2) + fe[1]) / (sum(vals_k.get(py(m), 0) for m in l2) + vals_k.get(py(fe[0]), 0))
+        return (y, q), round(act + fe[1] + sum(vals_k.get(py(m), 0) for m in rest[1:]) * g), len(have), lyq
     if vals_k is M and rest == [EST_M]:                         # 한 달만 남았으면 월별 화면의 예상과 똑같이: 나온 두 달 + 이번 달 예상
         return (y, q), round(act + EST_V), len(have), lyq
     if vals_k is M and EST_M in rest:                           # 다음 달 예상치가 있으면 그것도 반영
@@ -336,8 +341,8 @@ def quarter_block(name, vals_k, with_est=False):
             keys = keys + [ek]; qv[ek] = ev / DIV; qy[ek] = chg(ev, lyq)
             fm = (ek[1] - 1) * 3 + 1
             note = f"{'·'.join(str(m) for m in range(fm, fm + nh))}월 실적 + {'·'.join(str(m) for m in range(fm + nh, fm + 3))}월 예상"
-            if FLASH and (vals_k is M or vals_k is D.get("country_hs10", {}).get("전체")):
-                note = note.split(" + ")[0] + f" + {EST_SRC}" if nh == 2 else note + f", {EST_SRC}"
+            fe = flash_of(vals_k)
+            if fe: note = note.split(" + ")[0] + f" + {fe[2]}" if nh == 2 else note + f", {fe[2]}"
     ykeys = [k for k in keys if qy[k] is not None]
     keys = [k for k in keys if k[0] >= 2019]
     rows = [keys[i:i + 12] for i in range(0, len(keys), 12)]
@@ -412,7 +417,7 @@ months = sorted(CAT); latest = months[-1]; years = list(range(2018, int(latest[:
 CAT_LATEST = latest
 cat_yoy = {m: chg(CAT[m], CAT.get(prior(m))) for m in months}
 p0 = f'''<section class="panel" id="sec-cat"><div class="eyebrow">{esc(CFG["eyebrow0"])}</div><h2>{esc(CFG["h2_0"])}</h2>
-<div class="vm">{series_block(CFG["cat_name"], CAT, cat_yoy)}</div>
+<div class="vm">{series_block(CFG["cat_name"], CAT, cat_yoy, *((FLASH_N["m"], FLASH_N["v"], chg(FLASH_N["v"], CAT.get(prior(FLASH_N["m"])))) if FLASH_N else ()))}</div>
 <div class="vq">{quarter_block(CFG["cat_name"], CAT, with_est=True)}</div>
 </section>'''
 
