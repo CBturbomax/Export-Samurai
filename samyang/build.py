@@ -42,7 +42,7 @@ def date(m): return f"{m[2:4]}년 {int(m[5:])}월"
 def full(m): return f"{m[2:4]}년 {int(m[5:])}월"
 
 yoy = {m: chg(M[m], M.get(prior(m))) for m in months}
-# ---------- 다음 달 예상치 (단순 추정 5가지의 중간값, 회사 공식 수치 아님) ----------
+# ---------- 다음 달 예상치 (지난 흐름만으로: 단순 추정 5가지의 중간값. 잠정 수출이 있으면 아래 FLASH 가 대신함) ----------
 def _next(m): y, mo = int(m[:4]), int(m[5:]); return f"{y + mo // 12}-{mo % 12 + 1:02d}"
 def estimate_next():
     import statistics as st
@@ -65,6 +65,15 @@ def estimate_next():
     return nm, round(st.median(cand))
 _e = estimate_next()
 EST_M, EST_V = (_e if _e else (None, None))
+# 1~10일·1~20일·월 전체 잠정 수출(../flash.json)이 있으면 그걸로 다시 계산 — data.json 에 "flash" 가 있는 회사만
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+try:
+    import flash_est
+    FLASH = flash_est.estimate(D, M, EST_M, EST_V) if EST_M else None
+except ImportError:      # build.py 만 따로 떼어 쓸 때
+    FLASH = None
+if FLASH: EST_V = FLASH["v"]
+EST_SRC = FLASH["src"] + "로 계산" if FLASH else "지난 수출 흐름으로 계산"
 
 # ---------- 차트 ----------
 UNIT, DIV, WORD = "mil USD", 1000, "수출"   # 본인 엑셀 지표(억원) 그릴 땐 잠깐 바꿈
@@ -207,7 +216,7 @@ def series_block(name, vals_k, yoys, est_m=None, est_v=None, est_y=None):
     yoy_m = "".join(f'<div class="row rm">{yoy_svg(by_year[y], yv, W=360, n_slots=12, fs=13.5, cls="m", est_m=est_m, lo=ylo, hi=yhi, h=120)}</div>' for y in yrs if any(yv.get(m) is not None for m in by_year[y]))
     sub = f'<div class="subt"><b>{esc(name)} {WORD + " " if WORD == "수출" else ""}성장률</b><span>(YoY)</span></div>'
     attr = bc_attr(ms, [date(m) + ("E" if m == est_m else "") for m in ms], [full(m) for m in ms], [m[:4] if m[5:] == "01" else "" for m in ms], [v.get(m) for m in ms], [yv.get(m) for m in ms], est_m)
-    en = f" · 점선 = {date(est_m)} 예상(자체 추정 5가지의 중간값, 회사 공식 수치 아님)" if est_m else ""
+    en = f" · 점선 = {date(est_m)} 예상({EST_SRC}, 회사 공식 수치 아님)" if est_m else ""
     return card(f"{name} 월별 {WORD}액" if WORD == "수출" else f"{name} 월별 금액", f"(단위: {UNIT})", "",
                 '<div class="rpc bc" data-k="v"></div>' + bars_m + sub + '<div class="rpc bc" data-k="y"></div>' + yoy_m, YNOTE + en, attr)
 
@@ -250,6 +259,13 @@ def estimate_quarter(vals_k):
         lyq * g3,                                               # 작년 같은 분기 × 최근 3개월 YoY
         act + sum(vals_k.get(py(m), 0) for m in rest) * gy,     # 나온 달 + 남은 달(작년 같은 달 × 누적 YoY)
     ]
+    fv_ = {"M": EST_V, "N": FLASH["nat"]}.get("M" if vals_k is M else "N" if vals_k is D.get("country_hs10", {}).get("전체") else "") if FLASH else None
+    if fv_ and EST_M == rest[0]:                                # 잠정 수출로 본 예상: 나온 달 + 이번 달 예상 + 남은 달(작년 × 최근 3개월 YoY)
+        l2 = months[-2:]
+        g = (sum(vals_k.get(m, 0) for m in l2) + fv_) / (sum(vals_k.get(py(m), 0) for m in l2) + vals_k.get(py(EST_M), 0))
+        return (y, q), round(act + fv_ + sum(vals_k.get(py(m), 0) for m in rest[1:]) * g), len(have), lyq
+    if vals_k is M and rest == [EST_M]:                         # 한 달만 남았으면 월별 화면의 예상과 똑같이: 나온 두 달 + 이번 달 예상
+        return (y, q), round(act + EST_V), len(have), lyq
     if vals_k is M and EST_M in rest:                           # 다음 달 예상치가 있으면 그것도 반영
         cand.append(act + EST_V + sum(vals_k.get(py(m), 0) for m in rest if m != EST_M) * gy)
     cand = [c for c in cand if c]
@@ -319,7 +335,9 @@ def quarter_block(name, vals_k, with_est=False):
             ek, ev, nh, lyq = e
             keys = keys + [ek]; qv[ek] = ev / DIV; qy[ek] = chg(ev, lyq)
             fm = (ek[1] - 1) * 3 + 1
-            note = f"{'·'.join(str(m) for m in range(fm, fm + nh))}월 실적 + {'·'.join(str(m) for m in range(fm + nh, fm + 3))}월 계절성 추정"
+            note = f"{'·'.join(str(m) for m in range(fm, fm + nh))}월 실적 + {'·'.join(str(m) for m in range(fm + nh, fm + 3))}월 예상"
+            if FLASH and (vals_k is M or vals_k is D.get("country_hs10", {}).get("전체")):
+                note = note.split(" + ")[0] + f" + {EST_SRC}" if nh == 2 else note + f", {EST_SRC}"
     ykeys = [k for k in keys if qy[k] is not None]
     keys = [k for k in keys if k[0] >= 2019]
     rows = [keys[i:i + 12] for i in range(0, len(keys), 12)]
@@ -329,7 +347,7 @@ def quarter_block(name, vals_k, with_est=False):
             + "".join(f'<div class="row rm">{qchart(r, qv, "bar", 360, 12.5, "m", 125, top, ek, note)}</div>' for r in rows))
     yoys = ('<div class="rpc bc" data-k="y"></div>'
             + "".join(f'<div class="row rm">{qchart(r, qy, "yoy", 360, 12.5, "m", 120, None, ek, note)}</div>' for r in yrows))
-    en = f" · 점선 = {qlabel(ek)} 예상({note}, 자체 추정 중간값, 회사 공식 수치 아님)" if ek else ""
+    en = f" · 점선 = {qlabel(ek)} 예상({note}, 회사 공식 수치 아님)" if ek else ""
     sub = f'<div class="subt"><b>{esc(name)} 분기 {WORD + " " if WORD == "수출" else ""}성장률</b><span>(YoY)</span></div>'
     return card(f"{name} 분기 {WORD}액" if WORD == "수출" else f"{name} 분기 금액", f"(단위: {UNIT})", "", bars + sub + yoys, YNOTE + en,
                 bc_attr([qlabel(k) for k in keys], [qlabel(k) + ("E" if k == ek else "") for k in keys], [f"{k[0]}년 {k[1]}분기" for k in keys], [str(k[0]) if k[1] == 1 else "" for k in keys], [qv.get(k) for k in keys], [qy.get(k) for k in keys], qlabel(ek) if ek else None))
@@ -498,7 +516,7 @@ CMP = {"q": {"x": [qlabel(k) + ("E" if k == ek else "") for k in keys3], "yr": [
              "y": {N1: _yy(cust), N2: _yy(cons), N3: _yy(ofs)},
              "r": {N2: [round(cust[k] / cons[k] * 100) if k in cons and k in cust and k != ek else None for k in keys3],
                    N3: [round(cust[k] / ofs[k] * 100) if k in ofs and k in cust and k != ek else None for k in keys3]},
-             "note": [CFG["fx_note"].format(fx=fx[k]) if k in fx else "관세청 예상 ÷ 최근 4개 분기 '관세청÷매출' 비율 중간값" for k in keys3]},
+             "note": [CFG["fx_note"].format(fx=fx[k]) if k in fx else "관세청 예상치로 계산한 자체 추정" for k in keys3]},
        "names": [N1, N2, N3], "col": {N1: "#FFCB05", N2: "#5B9BD5", N3: "#ED7D31"}, "off": []}
 def _lg(names, col, allbtn=True):
     return '<div class="lg out">' + "".join(f'<button class="lgi" data-n="{esc(n)}"><i style="background:{col[n]}"></i>{esc(n)}</button>' for n in names) + ('<button class="lgall">전체</button>' if allbtn else "") + "</div>"
@@ -508,7 +526,7 @@ p3 = f'''<section class="panel" id="sec-cmp"><div class="eyebrow">{esc(CFG["eyeb
 <div class="ccard"><div class="ctitle"><b>분기 금액</b><span class="cunit">(단위: 억 원)</span></div><div class="lc" data-k="val"></div>
 <div class="subt"><b>분기 YoY</b><span>(%)</span></div><div class="lc" data-k="yoy"></div><div class="csrc">자료: 관세청, 회사 공시</div></div>{_cl}
 <div class="ccard"><div class="ctitle"><b>수출데이터 ÷ 실제 수출</b><span class="cunit">(%)</span></div><div class="lc" data-k="ratio"></div><div class="csrc">자료: 관세청, 회사 공시</div></div>{_rl}
-<div class="cnote">실제 연결 수출 = 해외 법인 판매가(마진 포함)라 수출데이터보다 큼 · 실제 별도 수출 (추정) 계산 방법은 맨 아래 · {qlabel(ek) + "E = 관세청 예상치를 최근 4개 분기 비율 중간값으로 나눠 매출 추정(자체 추정, 회사 공식 수치 아님)" if ek else ""}</div>
+<div class="cnote">실제 연결 수출 = 해외 법인 판매가(마진 포함)라 수출데이터보다 큼 · 실제 별도 수출 (추정) 계산 방법은 맨 아래 · {qlabel(ek) + "E = " + (EST_SRC + "한 " if FLASH else "관세청 예상치로 계산한 ") + "자체 추정(회사 공식 수치 아님)" if ek else ""}</div>
 </section>'''
 
 # ---------- 패널 4: 실제 별도 수출(추정) 계산 방법 도식 ----------
@@ -748,7 +766,7 @@ document.querySelectorAll('.vtog:not(.ctog):not(.gtog) button').forEach(b=>b.add
 
 page = f'''<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{esc(CFG["title"])}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=42dot+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet"><style>{CSS}</style></head><body>
-<header><div class="brandline"><a class="back" href="../">← 수출사무라이</a><a href="https://tradedata.go.kr/cts/index.do" target="_blank" rel="noopener">관세청 수출입무역통계 ↗</a></div></header><div class="vsticky"><div class="vbar"><h1>{esc(CFG["title"])}<span class="flag">KR</span></h1><div class="statusline"><span class="badge">● 최신: {"엑셀 " + date(USER_LATEST) + " · " if UM else ""}지역 {date(latest)} · 전국 {date(CAT_LATEST)}</span><span>업데이트 {esc(D["updated"])}</span></div><span class="vsp"></span><span class="vlab">보기</span><div class="vtog"><button class="on" data-v="m">월별</button><button data-v="q">분기별</button></div></div></div>
+<header><div class="brandline"><a class="back" href="../">← 수출사무라이</a><a href="https://tradedata.go.kr/cts/index.do" target="_blank" rel="noopener">관세청 수출입무역통계 ↗</a></div></header><div class="vsticky"><div class="vbar"><h1>{esc(CFG["title"])}<span class="flag">KR</span></h1><div class="statusline"><span class="badge">● 최신: {"엑셀 " + date(USER_LATEST) + " · " if UM else ""}지역 {date(latest)} · 전국 {date(CAT_LATEST)}</span><span>업데이트 {esc(max(D["updated"], FLASH["updated"]) if FLASH else D["updated"])}</span></div><span class="vsp"></span><span class="vlab">보기</span><div class="vtog"><button class="on" data-v="m">월별</button><button data-v="q">분기별</button></div></div></div>
 <main>{pU}{p1}{p0}{p3}{p2}{p4}<footer>{esc(CFG["footer"])}</footer></main>
 <script>{JS}</script><script>{LJS}</script></body></html>'''
 
