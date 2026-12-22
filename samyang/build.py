@@ -716,10 +716,10 @@ function draw(el){const view=CV,D0=CD[view],N=D0.x.length,st=ST[view]=ST[view]||
  // 숫자: 최신 → 꼭짓점 순으로 자리를 잡음. 다른 숫자와는 겹치지 않게
  const Q=[];names.forEach((x,j)=>{const li=lastI(x);P[x].forEach((p,i)=>{if(!p||side&&i===li)return;const v=ser[x][i],a=ser[x][i-1]??v,b=ser[x][i+1]??v;Q.push({x,i,p,v,last:i===li,w:i===li?1e9:Math.abs(v-(a+b)/2)/(t.hi-t.lo)+(i===0?.3:0)-j*.01})})});
  // full = 선이 셋 이하인 분기 비교: 숫자를 하나도 빼지 않음. 한 번 잡은 자리를 서로 비켜 가며 여러 번 다시 고름
- const full=!mob&&names.length<=3&&sl>=18;
+ const full=!mob&&names.length<=3&&sl>=.72*Q.reduce((a,q)=>a+FN.w(FN.num(q.v,dg)+suf,fv),0)/(Q.length||1);   // 칸이 숫자보다 훨씬 좁으면(태블릿) 아래 방식으로
  if(full){Q.sort((a,b)=>b.w-a.w).forEach(q=>{const f=q.f=q.last?fl:fv,w=q.w=FN.w(q.tx=FN.num(q.v,dg)+suf,f),l=P[q.x][q.i-1]||P[q.x][q.i+1]||q.p,rr=P[q.x][q.i+1]||P[q.x][q.i-1]||q.p,low=q.v<t.lo||(q.v<=t.hi&&(l.y+rr.y)/2<q.p.y),C=[[q.p.y+f*.36,7,1],[q.p.y+f*.36,7,-1]];
   [0,1,2,3,4].forEach(k=>[[-1,low],[1,!low]].forEach(([d,far])=>[0,.45,-.45].forEach(sx=>C.push([d<0?q.p.y-9-f*.92*k:q.p.y+f+6+f*.92*k,(far?3:0)+(sx?4:0)+k*8,sx]))));
-  q.C=C.map(([y,c,sx])=>{const x=Math.max(L+w/2-6,Math.min(q.p.x+sx*(w/2+8),L+pw+(side?12:lw)-3-w/2));if(y-f<T-27||y>yb-2)c+=40;
+  q.C=C.map(([y,c,sx])=>{const x=Math.max(L+w/2-6,Math.min(q.p.x+sx*(w/2+8),L+pw+(side?12:lw)-3-w/2));if(y-f<T-27||y>yb-2)c+=90;
    names.forEach(z=>{for(const dx of [-w/2,-w/4,0,w/4,w/2]){const ly=lineY(z,x+dx);if(ly!=null&&ly>y-f*.85&&ly<y+3)c+=z===q.x?3.4:4.6}
     P[z].forEach(o=>{if(o&&Math.abs(o.x-x)<w/2+r-1&&o.y>y-f*.78-r+1&&o.y<y+r-1)c+=9});
     if(z!==q.x){const o=P[z][q.i];if(o&&o.y>Math.min(q.p.y,y-f*.6)&&o.y<Math.max(q.p.y,y-f*.2))c+=14}});return {x,y,c}})});
