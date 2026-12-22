@@ -346,13 +346,8 @@ def quarter_block(name, vals_k, with_est=False):
     bars = ('<div class="rpc bc" data-k="v"></div>'
             + "".join(f'<div class="row rm">{qchart(r, qv, "bar", 360, 12.5, "m", 125, top, ek, note)}</div>' for r in rows))
     yoys = ('<div class="rpc bc" data-k="y"></div>'
-<<<<<<< HEAD
-            + "".join(f'<div class="row rm">{qchart(r, qy, "yoy", 360, 12.5, "m", 160, None, ek, note)}</div>' for r in yrows))
-    en = f" · 점선 = {qlabel(ek)} 예상({note}, 회사 공식 수치 아님)" if ek else ""
-=======
             + "".join(f'<div class="row rm">{qchart(r, qy, "yoy", 360, 12.5, "m", 120, None, ek, note)}</div>' for r in yrows))
-    en = f" · 점선 = {qlabel(ek)} 예상({note}, 자체 추정 중간값, 회사 공식 수치 아님)" if ek else ""
->>>>>>> origin/main
+    en = f" · 점선 = {qlabel(ek)} 예상({note}, 회사 공식 수치 아님)" if ek else ""
     sub = f'<div class="subt"><b>{esc(name)} 분기 {WORD + " " if WORD == "수출" else ""}성장률</b><span>(YoY)</span></div>'
     return card(f"{name} 분기 {WORD}액" if WORD == "수출" else f"{name} 분기 금액", f"(단위: {UNIT})", "", bars + sub + yoys, YNOTE + en,
                 bc_attr([qlabel(k) for k in keys], [qlabel(k) + ("E" if k == ek else "") for k in keys], [f"{k[0]}년 {k[1]}분기" for k in keys], [str(k[0]) if k[1] == 1 else "" for k in keys], [qv.get(k) for k in keys], [qy.get(k) for k in keys], qlabel(ek) if ek else None))
