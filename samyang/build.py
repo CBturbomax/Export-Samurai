@@ -12,7 +12,7 @@ def fv(v):  # 두 자리 이상은 소수점 없이, 한 자리만 소수 1자�
 
 CFG = {"name": "인바디", "title": "인바디 수출 트래커",
        "eyebrow1": "HS 901819 / 서울 강남구 신고분 · 2018~2019년은 천안 신고분 합산", "h2_1": "인바디 체성분분석기 수출",
-       "eyebrow2": "전국 HS 9018198000 / 인바디 단독 아님 · 범례를 누르면 켜고 끔",
+       "eyebrow2": "전국 HS 9018198000 / 인바디 단독 아님",
        "countries": ["미국", "네덜란드", "일본", "중국", "브라질"], "countries_on": ["미국", "네덜란드", "일본"],
        "eyebrow3": "수출데이터 = 관세청 강남구 HS 901819(달러 → 회사 장부 환율로 원화 환산) · 분기",
        "fx_note": "환율 {fx:,.0f}원/$ (회사 장부)",
@@ -157,104 +157,27 @@ def yoy_svg(ms, vals, *, W, n_slots, fs, cls, est_m=None, lo=-100, hi=200, h=200
             o.append(f'<text x="{x0+4:.1f}" y="{H-8}" font-size="{fs}" font-weight="800" fill="#fff">{m[:4]}</text>')
     return "".join(o) + "</svg>"
 
-def card(title, unit, badge, inner, note=""):
-    b = f'<span class="cbadge">{esc(badge)}</span>' if badge else ""
+SRC = "자료: 관세청"
+YNOTE = "▲▼ = 그래프 밖 값(80% 초과, -20% 미만), 숫자는 실제 값"
+def card(title, unit, badge, inner, note="", attr="", legend=""):
+    """어두운 카드 안에는 제목·차트·자료만. 범례와 설명은 카드 밖 아래로 (사용자 지정 2026-12-22)."""
     n = f'<div class="cnote">{esc(note)}</div>' if note else ""
-    return f'<div class="ccard"><div class="ctitle"><b>{esc(title)}</b><span class="cunit">{esc(unit)}</span>{b}</div>{inner}{n}</div>'
+    src_ = f'<div class="csrc">{esc(SRC)}</div>' if SRC else ""
+    return f'<div class="cwrap"><div class="ccard"{attr}><div class="ctitle"><b>{esc(title)}</b><span class="cunit">{esc(unit)}</span></div>{inner}{src_}</div>{legend}{n}</div>'
+
+def bc_attr(keys, x, full_, yr, v, y, est):
+    """PC 막대·전년비 차트에 넘길 자료(그리는 건 LJS 의 BC)"""
+    r = lambda a, d: None if a is None else round(a, d)
+    return f' data-bc="{esc(json.dumps({"k": keys, "x": x, "full": full_, "yr": yr, "v": [r(a, 3) for a in v], "y": [r(a, 1) for a in y], "est": est, "unit": UNIT}, ensure_ascii=False))}"'
 
 QCOL = "#5a6673"
 def qline(x, y1, y2):
     return f'<line x1="{x:.1f}" x2="{x:.1f}" y1="{y1:.1f}" y2="{y2:.1f}" stroke="{QCOL}" stroke-width="1" stroke-dasharray="3 4"/>'
 QEND = ("03", "06", "09", "12")
 
-def strip_bars(ms, v, est_m=None, W=1240, h=175, fs=14):
-    """2018~최신을 한 줄로 쭉: 막대 위 세로 값 라벨, 아래 세로 날짜 라벨, 연도 구분선. 마우스 올리면 노랑+툴팁."""
-    L, R, T, B = 50, 8, 62, 78
-    n = len(ms); pw = W - L - R; slot = pw / n; bw = slot * .74
-    H = T + h + B
-    hi, step = nice_max(max(v.values()))
-    y = lambda val: T + h - h * val / hi
-    o = [f'<svg class="pc strip" viewBox="0 0 {W} {H}" width="100%" role="img">']
-    t = 0
-    while t <= hi + 1e-9:
-        o.append(f'<line x1="{L}" x2="{W-R}" y1="{y(t):.1f}" y2="{y(t):.1f}" stroke="{GRID}"/><text x="{L-6}" y="{y(t)+4:.1f}" text-anchor="end" font-size="14" fill="{MUTED}">{t:g}</text>')
-        t += step
-    for i, m in enumerate(ms):
-        x0 = L + slot * i; cx = x0 + slot / 2
-        if m[5:] == "01":
-            if i: o.append(f'<line x1="{x0:.1f}" x2="{x0:.1f}" y1="14" y2="{H-2}" stroke="#46525f"/>')
-            o.append(f'<text x="{x0+4:.1f}" y="20" font-size="18" font-weight="800" fill="#fff">{m[:4]}</text>')
-        elif m[5:] in ("04", "07", "10"): o.append(qline(x0, T - 30, T + h))
-        val = v.get(m)
-        if val is None: continue
-        est = m == est_m
-        tip = f"{full(m)}{' 예상' if est else ''} · {fv(val)} {UNIT}"
-        bar = (f'<rect x="{cx-bw/2:.1f}" y="{y(val):.1f}" width="{bw:.1f}" height="{max(1,y(0)-y(val)):.1f}" fill="{YEL}" fill-opacity=".2" stroke="{YEL}" stroke-width="1.5" stroke-dasharray="4 2"/>' if est
-               else f'<rect class="b" x="{cx-bw/2:.1f}" y="{y(val):.1f}" width="{bw:.1f}" height="{max(1,y(0)-y(val)):.1f}" fill="{BLUE}"/>')
-        o.append(f'<g class="slot" data-k="{m}" data-tip="{esc(tip)}"><rect x="{x0:.1f}" y="{T-40}" width="{slot:.1f}" height="{h+40+B}" fill="transparent"/>{bar}'
-                 f'<text class="v" transform="translate({cx+fs*.36:.1f},{y(val)-4:.1f}) rotate(-90)" font-size="{fs}" font-weight="700" fill="{YEL if est else "#fff"}">{fv(val)}</text>'
-                 f'<text class="x" transform="translate({cx+4:.1f},{T+h+6}) rotate(-90)" text-anchor="end" font-size="11.5" fill="{YEL if est else "#d5dde5" if m[5:] in QEND else MUTED}" font-weight="{800 if est else 700 if m[5:] in QEND else 400}">{date(m)}{" E" if est else ""}</text></g>')
-    return "<div class=\"rpc\">" + "".join(o) + "</svg></div>"
-
 def yrange(vals):
     """YoY 축은 모든 차트 -20% ~ +80% 고정(사용자 원칙). 밖은 끝에 표시."""
     return -20, 80, 20
-
-def strip_yoy(ms, yv, est_m=None, W=1240, h=150, fs=14, lo=None, hi=None, xlab=False):
-    """월별 YoY: 중요 구간만 확대(밖은 끝에 ▲▼), 값 라벨은 분기 끝달·최신만 가로로(나머지는 마우스 올리면)."""
-    if lo is None: lo, hi, step = yrange([yv.get(m) for m in ms])
-    else: step = 20
-    L, R, T, B = 50, 8, 46, (78 if xlab else 30)
-    n = len(ms); pw = W - L - R; slot = pw / n
-    H = T + h + B
-    clamp = lambda val: max(lo, min(hi, val))
-    y = lambda val: T + h - h * (clamp(val) - lo) / (hi - lo)
-    o = [f'<svg class="pc strip" viewBox="0 0 {W} {H}" width="100%" role="img">']
-    o.append(f'<rect x="{L}" y="{y(0):.1f}" width="{pw:.1f}" height="{y(lo)-y(0):.1f}" fill="#ED7D31" fill-opacity=".07"/>')
-    for t in range(lo, hi + 1, step):
-        o.append(f'<line x1="{L}" x2="{W-R}" y1="{y(t):.1f}" y2="{y(t):.1f}" stroke="{"#7d8a97" if t == 0 else GRID}" stroke-width="{1.4 if t == 0 else 1}"/><text x="{L-6}" y="{y(t)+4:.1f}" text-anchor="end" font-size="14" fill="{"#fff" if t == 0 else MUTED}">{t}%</text>')
-    for i, m in enumerate(ms):
-        x0 = L + slot * i
-        if m[5:] == "01":
-            if i: o.append(f'<line x1="{x0:.1f}" x2="{x0:.1f}" y1="14" y2="{H-2}" stroke="#46525f"/>')
-            o.append(f'<text x="{x0+4:.1f}" y="20" font-size="18" font-weight="800" fill="#fff">{m[:4]}</text>')
-        elif m[5:] in ("04", "07", "10"): o.append(qline(x0, T - 30, T + h))
-    pts = [(L + slot * (i + .5), m, yv.get(m)) for i, m in enumerate(ms)]
-    act = [(x, y(val)) for x, m, val in pts if val is not None and m != est_m]
-    o.append(f'<polyline fill="none" stroke="{LB}" stroke-width="2.2" stroke-linejoin="round" points="{" ".join(f"{a:.1f},{b:.1f}" for a, b in act)}"/>')
-    real = [(x, m, val) for x, m, val in pts if val is not None]
-    if est_m and len(real) > 1 and real[-1][1] == est_m:
-        (x1, _, v1), (x2, _, v2) = real[-2], real[-1]
-        o.append(f'<line x1="{x1:.1f}" y1="{y(v1):.1f}" x2="{x2:.1f}" y2="{y(v2):.1f}" stroke="{YEL}" stroke-width="2" stroke-dasharray="4 3"/>')
-    last_real = [m for _, m, v in real if m != est_m][-1:] or [None]
-    for j, (x, m, val) in enumerate(pts):
-        est = m == est_m
-        dot = lab = ""
-        if val is not None:
-            tip = f"{full(m)}{' 예상' if est else ''} · {fmt(val)}%"
-            out = val != clamp(val)
-            key = est or m == last_real[0] or m[5:] in QEND
-            col = YEL if (est or m == last_real[0]) else ("#ED7D31" if val < 0 else LB)
-            if out:   # 축 밖: 끝에 삼각형
-                yy = y(val); up = val > hi
-                dot = f'<path d="M{x-5:.1f},{yy + (4 if up else -4):.1f} L{x+5:.1f},{yy + (4 if up else -4):.1f} L{x:.1f},{yy - (5 if up else -5):.1f}Z" fill="#fff"/>'
-            else:
-                dot = f'<circle class="d" cx="{x:.1f}" cy="{y(val):.1f}" r="{4.2 if key else 2.6}" fill="{"#161d25" if est else col if key else LB}" stroke="{YEL if est else "none"}" stroke-width="1.8"/>'
-            if not key and not out:
-                lab = f'<text class="v vh" x="{x:.1f}" y="{y(val) - 9:.1f}" text-anchor="middle" font-size="{fs:.1f}" font-weight="800" paint-order="stroke" stroke="#121921" stroke-width="3">{fmt(val)}%</text>'
-            if out:
-                lab = f'<text class="v vh" x="{x:.1f}" y="{y(val) + (fs + 8 if val < lo else -10):.1f}" text-anchor="middle" font-size="{fs:.1f}" font-weight="800" paint-order="stroke" stroke="#121921" stroke-width="3">{fmt(val)}%</text>'
-            if key:
-                nb = [v for k2 in (j - 1, j + 1) if 0 <= k2 < len(pts) and (v := pts[k2][2]) is not None]
-                below = (val < 0) or (nb and val < min(nb) and val < hi)
-                if out: below = val < lo
-                ty = y(val) + (fs + 6 if below else -8)
-                lab = f'<text class="v" x="{x:.1f}" y="{ty:.1f}" text-anchor="middle" font-size="{fs if key else fs*.85:.1f}" font-weight="{800 if key else 600}" fill="{col if key else "#9aa7b4"}" paint-order="stroke" stroke="#121921" stroke-width="3">{fmt(val)}%</text>'
-        else:
-            tip = f"{full(m)} · —"
-        o.append(f'<g class="slot" data-k="{m}"{f' data-y="{fmt(val)}%"' if val is not None else ''} data-tip="{esc(tip)}"><rect x="{x-slot/2:.1f}" y="{T-40}" width="{slot:.1f}" height="{h+40+B}" fill="transparent"/>{dot}{lab}'
-                 + ('' if not xlab else f'<text class="x" transform="translate({x+4:.1f},{T+h+6}) rotate(-90)" text-anchor="end" font-size="11.5" fill="{YEL if est else "#d5dde5" if m[5:] in QEND else MUTED}" font-weight="{800 if est else 700 if m[5:] in QEND else 400}">{date(m)}{" E" if est else ""}</text>') + '</g>')
-    return "<div class=\"rpc\">" + "".join(o) + "</svg></div>"
 
 def series_block(name, vals_k, yoys, est_m=None, est_v=None, est_y=None):
     """vals_k: dict m->천 달러. PC: 2018~최신 한 줄로 쭉, 폰: 1년씩 줄."""
@@ -271,8 +194,10 @@ def series_block(name, vals_k, yoys, est_m=None, est_v=None, est_y=None):
     ylo, yhi, _ = yrange([yv.get(m) for m in ms if m >= "2019-01"])
     yoy_m = "".join(f'<div class="row rm">{yoy_svg(by_year[y], yv, W=360, n_slots=12, fs=13.5, cls="m", est_m=est_m, lo=ylo, hi=yhi, h=160)}</div>' for y in yrs if any(yv.get(m) is not None for m in by_year[y]))
     sub = f'<div class="subt"><b>{esc(name)} {WORD + " " if WORD == "수출" else ""}성장률</b><span>(YoY)</span></div>'
-    return card(f"{name} 월별 {WORD}액" if WORD == "수출" else f"{name} 월별 금액", f"(단위: {UNIT})", "", strip_bars(ms, v, est_m) + bars_m + sub + strip_yoy(yoy_ms, yv, est_m) + yoy_m,
-                f"YoY: {ylo}% ~ +{yhi}% 구간만 크게 · 밖은 끝에 ▲▼(옆 숫자는 실제 값) · 숫자는 분기 끝달(3·6·9·12월)과 최신만, 나머지는 마우스 올리면")
+    attr = bc_attr(ms, [date(m) + ("E" if m == est_m else "") for m in ms], [full(m) for m in ms], [m[:4] if m[5:] == "01" else "" for m in ms], [v.get(m) for m in ms], [yv.get(m) for m in ms], est_m)
+    en = f" · 점선 = {date(est_m)} 예상(자체 추정 5가지의 중간값, 회사 공식 수치 아님)" if est_m else ""
+    return card(f"{name} 월별 {WORD}액" if WORD == "수출" else f"{name} 월별 금액", f"(단위: {UNIT})", "",
+                '<div class="rpc bc" data-k="v"></div>' + bars_m + sub + '<div class="rpc bc" data-k="y"></div>' + yoy_m, YNOTE + en, attr)
 
 
 # ---------- 분기별 (달력 분기, 3개월 다 찬 분기만) ----------
@@ -389,13 +314,14 @@ def quarter_block(name, vals_k, with_est=False):
     rows = [keys[i:i + 12] for i in range(0, len(keys), 12)]
     yrows = [ykeys[i:i + 12] for i in range(0, len(ykeys), 12)]
     top = max(qv[k] for k in keys)
-    bars = (f'<div class="rpc">{qchart(keys, qv, "bar", 1240, 16, "pc", 220, None, ek, note)}</div>'
+    bars = ('<div class="rpc bc" data-k="v"></div>'
             + "".join(f'<div class="row rm">{qchart(r, qv, "bar", 360, 12.5, "m", 180, top, ek, note)}</div>' for r in rows))
-    yoys = (f'<div class="rpc">{qchart(ykeys, qy, "yoy", 1240, 15.5, "pc", 170, None, ek, note)}</div>'
+    yoys = ('<div class="rpc bc" data-k="y"></div>'
             + "".join(f'<div class="row rm">{qchart(r, qy, "yoy", 360, 12.5, "m", 160, None, ek, note)}</div>' for r in yrows))
     en = f" · 점선 = {qlabel(ek)} 예상({note}, 자체 추정 중간값, 회사 공식 수치 아님)" if ek else ""
     sub = f'<div class="subt"><b>{esc(name)} 분기 {WORD + " " if WORD == "수출" else ""}성장률</b><span>(YoY)</span></div>'
-    return card(f"{name} 분기 {WORD}액" if WORD == "수출" else f"{name} 분기 금액", f"(단위: {UNIT})", "", bars + sub + yoys, "YoY: 밖 값은 축 끝에 흰 테두리 점(라벨은 실제 값)" + en)
+    return card(f"{name} 분기 {WORD}액" if WORD == "수출" else f"{name} 분기 금액", f"(단위: {UNIT})", "", bars + sub + yoys, YNOTE + en,
+                bc_attr([qlabel(k) for k in keys], [qlabel(k) + ("E" if k == ek else "") for k in keys], [f"{k[0]}년 {k[1]}분기" for k in keys], [str(k[0]) if k[1] == 1 else "" for k in keys], [qv.get(k) for k in keys], [qy.get(k) for k in keys], qlabel(ek) if ek else None))
 
 # ---------- 패널 U: 본인 엑셀 지표(억원, 사용자 제공) — 있을 때만 ----------
 pU = ""
@@ -406,12 +332,14 @@ if UM:
     months = _all; latest = months[-1]; years = list(range(int(months[0][:4]), int(latest[:4]) + 1))
     USER_LATEST = latest
     UNIT, DIV, WORD = "억원", 1, "금액"
+    SRC = ""
     blocks = ""
     for nm in UM:
         vk = UM[nm]
         yy = {m: chg(vk.get(m), vk.get(prior(m))) for m in months}
         blocks += f'<div class="vm">{series_block(nm, vk, yy)}</div><div class="vq">{quarter_block(nm, vk, with_est=True)}</div>'
     UNIT, DIV, WORD = "mil USD", 1000, "수출"
+    SRC = "자료: 관세청"
     months, latest, years = _RM2, _RL2, _RY2
     UQ = D.get("user_q", [])
     cmp_html = ""
@@ -427,9 +355,9 @@ if UM:
              "full": [f"{l[:4]}년 {l[5]}분기" + (" 예상" if "예상" in l else "") for l in labs],
              "unit": "억 원", "div": 1, "dg": 0, "cap": [-20, 80], "s": ser, "y": yo}
         CDu = {"q": q, "m": q, "names": names, "col": {s_["n"]: s_["c"] for s_ in blk["s"]}, "off": []}
-        lg = '<div class="lg">' + "".join(f'<button class="lgi" data-n="{esc(n)}"><i style="background:{CDu["col"][n]}"></i>{esc(n)}</button>' for n in names) + "</div>"
-        cmp_html += (f'<div class="ccard" data-lc="{esc(json.dumps(CDu, ensure_ascii=False))}"><div class="ctitle"><b>{esc(blk["title"])}</b><span class="cunit">(단위: 억 원, 분기)</span></div>{lg}'
-                     f'<div class="lc" data-k="val" data-hq="300"></div><div class="subt"><b>분기 YoY</b><span>(%)</span></div><div class="lc" data-k="yoy" data-hq="210" data-nx="1"></div>'
+        lg = '<div class="lg out">' + "".join(f'<button class="lgi" data-n="{esc(n)}"><i style="background:{CDu["col"][n]}"></i>{esc(n)}</button>' for n in names) + "</div>"
+        cmp_html += (f'<div class="cwrap" data-lc="{esc(json.dumps(CDu, ensure_ascii=False))}"><div class="ccard"><div class="ctitle"><b>{esc(blk["title"])}</b><span class="cunit">(단위: 억 원, 분기)</span></div>'
+                     f'<div class="lc" data-k="val"></div><div class="subt"><b>분기 YoY</b><span>(%)</span></div><div class="lc" data-k="yoy"></div></div>{lg}'
                      f'<div class="cnote">{esc(blk.get("note", ""))}</div></div>')
     est = D.get("user_est")
     est_html = ""
@@ -444,8 +372,7 @@ if UM:
 
 # ---------- 패널 1: 인바디 ----------
 p1 = f'''<section class="panel"><div class="eyebrow">{esc(CFG["eyebrow1"])}</div><h2>{esc(CFG["h2_1"])}</h2>
-<div class="vm">{series_block(CFG["name"], M, yoy, EST_M, EST_V, chg(EST_V, M.get(prior(EST_M))) if EST_M else None)}
-<div class="cnote">점선 막대 = {date(EST_M) if EST_M else ""} 예상(자체 추정 5가지의 중간값, 회사 공식 수치 아님)</div></div>
+<div class="vm">{series_block(CFG["name"], M, yoy, EST_M, EST_V, chg(EST_V, M.get(prior(EST_M))) if EST_M else None)}</div>
 <div class="vq">{quarter_block(CFG["name"], M, with_est=True)}</div>
 </section>'''
 
@@ -505,14 +432,14 @@ if RH:
     RDATA = {"m": dict(CDATA["m"], s={r: rser[r] for r in RNAMES}, y={r: _yn(rser[r], 12) for r in RNAMES}),
              "q": dict(CDATA["q"], s={r: _qn(rser[r]) for r in RNAMES}, y={r: _yn(_qn(rser[r]), 4) for r in RNAMES}),
              "names": RNAMES, "col": RCOL, "off": []}
-rlegend = '<div class="lg">' + "".join(f'<button class="lgi" data-n="{n}"><i style="background:{RCOL[n]}"></i>{n}</button>' for n in RNAMES) + '<button class="lgall">전체 켜기</button><button class="lgnone">전체 끄기</button></div>'
-legend_html = '<div class="lg">' + "".join(f'<button class="lgi" data-n="{esc(n)}"><i style="background:{CCOL[n]}"></i>{esc(n)}</button>' for n in NAMES) + '<button class="lgall">전체 켜기</button><button class="lgnone">전체 끄기</button></div>'
-p2 = f'''<section class="panel" id="sec-country"><div class="eyebrow">{esc(CFG["eyebrow2"])}</div><h2>{"권역·국가별 수출" if RDATA else "국가별 수출"}</h2>
-<div class="vbar">{'<div class="vtog gtog"><button class="on" data-g="r">권역별</button><button data-g="c">국가별</button></div>' if RDATA else ''}<div class="vtog ctog"><button class="on" data-v="q">분기별</button><button data-v="m">월별</button></div><span class="vhint">버튼 눌러 권역 ↔ 국가, 분기 ↔ 월 전환</span></div>
-{f'''<div id="cg-r"><div class="ccard"><div class="ctitle"><b>권역별 수출액</b><span class="cunit">(단위: mil USD)</span></div>{rlegend}<div class="lc" data-k="val" data-hq="300" data-hm="250"></div>
-<div class="subt"><b>권역별 수출 성장률</b><span>(YoY)</span></div><div class="lc" data-k="yoy" data-hq="230" data-hm="210" data-nx="1"></div><div class="cnote">권역 = 미주(북·중남미) · 유럽(러시아 포함) · 아시아(중앙·남아시아 포함) · 중동(튀르키예 포함) · 기타(오세아니아·아프리카) · YoY -20% ~ +80% 구간만 크게</div></div></div>''' if RDATA else ''}
-<div id="cg-c"{' style="display:none"' if RDATA else ''}><div class="ccard"><div class="ctitle"><b>국가별 수출액</b><span class="cunit">(단위: mil USD)</span></div>{legend_html}<div class="lc" data-k="val" data-hq="300" data-hm="250"></div>
-<div class="subt"><b>국가별 수출 성장률</b><span>(YoY)</span></div><div class="lc" data-k="yoy" data-hq="230" data-hm="210" data-nx="1"></div><div class="cnote">YoY -20% ~ +80% 구간만 크게 · 밖 값은 축 끝에 흰 테두리 점(마우스 올리면 실제 값) · 국가별은 한 번에 크게 선적하는 달이 많아 들쭉날쭉</div></div></div>
+rlegend = '<div class="lg out">' + "".join(f'<button class="lgi" data-n="{n}"><i style="background:{RCOL[n]}"></i>{n}</button>' for n in RNAMES) + '<button class="lgall">전체</button></div>'
+legend_html = '<div class="lg out">' + "".join(f'<button class="lgi" data-n="{esc(n)}"><i style="background:{CCOL[n]}"></i>{esc(n)}</button>' for n in NAMES) + '<button class="lgall">전체</button></div>'
+p2 = f'''<section class="panel" id="sec-country"><div class="eyebrow">{esc(CFG["eyebrow2"].replace(" · 범례를 누르면 켜고 끔", ""))}</div><h2>{"권역·국가별 수출" if RDATA else "국가별 수출"}</h2>
+<div class="vbar">{'<div class="vtog gtog"><button class="on" data-g="r">권역별</button><button data-g="c">국가별</button></div>' if RDATA else ''}<div class="vtog ctog"><button class="on" data-v="q">분기별</button><button data-v="m">월별</button></div></div>
+{f'''<div id="cg-r"><div class="ccard"><div class="ctitle"><b>권역별 수출액</b><span class="cunit">(단위: mil USD)</span></div><div class="lc" data-k="val"></div>
+<div class="subt"><b>권역별 수출 성장률</b><span>(YoY)</span></div><div class="lc" data-k="yoy"></div><div class="csrc">자료: 관세청</div></div>{rlegend}<div class="cnote">권역 = 미주(북·중남미) · 유럽(러시아 포함) · 아시아(중앙·남아시아 포함) · 중동(튀르키예 포함) · 기타(오세아니아·아프리카) · {YNOTE}</div></div>''' if RDATA else ''}
+<div id="cg-c"{' style="display:none"' if RDATA else ''}><div class="ccard"><div class="ctitle"><b>국가별 수출액</b><span class="cunit">(단위: mil USD)</span></div><div class="lc" data-k="val"></div>
+<div class="subt"><b>국가별 수출 성장률</b><span>(YoY)</span></div><div class="lc" data-k="yoy"></div><div class="csrc">자료: 관세청</div></div>{legend_html}<div class="cnote">{YNOTE} · 국가별은 한 번에 크게 선적하는 달이 많아 들쭉날쭉</div></div>
 </section>'''
 
 months, latest, years = _RM, _RL, _RY   # 이후는 회사 지역 기준
@@ -563,14 +490,14 @@ CMP = {"q": {"x": [qlabel(k) + ("E" if k == ek else "") for k in keys3], "yr": [
              "note": [CFG["fx_note"].format(fx=fx[k]) if k in fx else "관세청 예상 ÷ 최근 4개 분기 '관세청÷매출' 비율 중간값" for k in keys3]},
        "names": [N1, N2, N3], "col": {N1: "#FFCB05", N2: "#5B9BD5", N3: "#ED7D31"}, "off": []}
 def _lg(names, col, allbtn=True):
-    return '<div class="lg">' + "".join(f'<button class="lgi" data-n="{esc(n)}"><i style="background:{col[n]}"></i>{esc(n)}</button>' for n in names) + ('<button class="lgall">전체 켜기</button><button class="lgnone">전체 끄기</button>' if allbtn else "") + "</div>"
+    return '<div class="lg out">' + "".join(f'<button class="lgi" data-n="{esc(n)}"><i style="background:{col[n]}"></i>{esc(n)}</button>' for n in names) + ('<button class="lgall">전체</button>' if allbtn else "") + "</div>"
 _cl = _lg(CMP["names"], CMP["col"], False)
 _rl = _lg([N2, N3], CMP["col"], False)
 p3 = f'''<section class="panel" id="sec-cmp"><div class="eyebrow">{esc(CFG["eyebrow3"])}</div><h2>수출데이터 vs 실제 수출</h2>
-<div class="ccard"><div class="ctitle"><b>분기 금액</b><span class="cunit">(단위: 억 원)</span></div>{_cl}<div class="lc" data-k="val" data-hq="340"></div>
-<div class="subt"><b>분기 YoY</b><span>(%)</span></div><div class="lc" data-k="yoy" data-hq="230" data-nx="1"></div></div>
-<div class="ccard"><div class="ctitle"><b>수출데이터 ÷ 실제 수출</b><span class="cunit">(%)</span></div>{_rl}<div class="lc" data-k="ratio" data-hq="300"></div>
-<div class="cnote">실제 연결 수출 = 해외 법인 판매가(마진 포함)라 수출데이터보다 큼 · 실제 별도 수출 (추정) 계산 방법은 맨 아래 · {qlabel(ek) + "E = 관세청 예상치를 최근 4개 분기 비율 중간값으로 나눠 매출 추정(자체 추정, 회사 공식 수치 아님)" if ek else ""}</div></div>
+<div class="ccard"><div class="ctitle"><b>분기 금액</b><span class="cunit">(단위: 억 원)</span></div><div class="lc" data-k="val"></div>
+<div class="subt"><b>분기 YoY</b><span>(%)</span></div><div class="lc" data-k="yoy"></div><div class="csrc">자료: 관세청, 회사 공시</div></div>{_cl}
+<div class="ccard"><div class="ctitle"><b>수출데이터 ÷ 실제 수출</b><span class="cunit">(%)</span></div><div class="lc" data-k="ratio"></div><div class="csrc">자료: 관세청, 회사 공시</div></div>{_rl}
+<div class="cnote">실제 연결 수출 = 해외 법인 판매가(마진 포함)라 수출데이터보다 큼 · 실제 별도 수출 (추정) 계산 방법은 맨 아래 · {qlabel(ek) + "E = 관세청 예상치를 최근 4개 분기 비율 중간값으로 나눠 매출 추정(자체 추정, 회사 공식 수치 아님)" if ek else ""}</div>
 </section>'''
 
 # ---------- 패널 4: 실제 별도 수출(추정) 계산 방법 도식 ----------
@@ -618,41 +545,43 @@ else:
 CSS = """:root{color-scheme:dark;--bg:#0f1419;--panel:#161d25;--line:#2a3542;--muted:#9aa7b4;--yellow:#FFCB05}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:#fff;font-family:'42dot Sans',sans-serif;font-size:19px;line-height:1.55}
 a{color:var(--muted);text-decoration:none}
-header,main{max-width:1720px;margin:auto;padding:0 28px}
+header,main{max-width:1116px;margin:auto;padding:0 28px}
 header{padding-top:10px;padding-bottom:6px;margin-bottom:0}
 .brandline{display:flex;justify-content:space-between;font-size:15px;letter-spacing:.08em;color:var(--muted)}
 h1{font-size:38px;line-height:1.2;letter-spacing:-1.2px;margin:6px 0 4px;display:flex;align-items:center;gap:14px}
 .flag{font-size:17px;color:var(--bg);background:var(--yellow);padding:4px 10px}
 .statusline{display:flex;gap:18px;flex-wrap:wrap;color:var(--muted);font-size:17px}.badge{color:var(--yellow);font-weight:700}
-.panel{background:var(--panel);border:1px solid var(--line);padding:18px 22px 14px;margin-bottom:24px}
+.panel{margin-bottom:56px}
 .eyebrow{color:var(--muted);font-size:15px;margin-bottom:2px}
 .panel h2{font-size:26px;letter-spacing:-1px;margin:0 0 2px;border-left:5px solid var(--yellow);padding-left:14px}
-.ccard{background:#121921;border:1px solid var(--line);padding:12px 14px 6px;margin-top:12px}
+.ccard{background:#161d25;border:1px solid var(--line);padding:24px 20px 14px;margin-top:20px}
+.csrc{text-align:right;color:#c5cdd6;font-size:15px;font-weight:600;margin-top:4px}
+.bc svg,.lc svg{display:block;font-family:inherit}.bc svg text,.lc svg text{font-family:inherit}.pl{paint-order:stroke;stroke:#161d25;stroke-width:4px;stroke-linejoin:round}.enm{cursor:pointer}.zs{cursor:ew-resize;touch-action:pan-y}svg{user-select:none;-webkit-user-select:none}
 .ctitle{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:6px}
-.ctitle b{font-size:23px;font-weight:800}.cunit{color:var(--muted);font-size:19px}
+.ctitle b{font-size:30px;font-weight:800;letter-spacing:-.6px}.cunit{color:#fff;font-size:19px;font-weight:600}
 .cbadge{border:1px solid #3d6a99;color:#8cc0f0;font-size:16px;font-weight:700;padding:2px 10px;border-radius:4px}
 .row{border-bottom:1px dashed #233040;padding:6px 0}.row:last-child{border-bottom:0}
 .row svg{display:block;width:100%;height:auto;font-family:inherit}.row svg text{font-family:inherit}
 .rm{display:none}
-.ccard rect.bar:hover{fill:var(--yellow)}.slot{cursor:pointer}.slot:hover .b{fill:var(--yellow)}.slot:hover .v,.slot:hover .x{fill:var(--yellow)}.slot:hover .d{fill:var(--yellow);r:6px}.slot:hover rect[fill=transparent]{fill:#ffffff0d}.hl .b,rect.bar.hl{fill:var(--yellow)!important}.hl .v,.hl .x{fill:var(--yellow)!important}.hl .d,circle.hl{fill:var(--yellow)!important}.hl rect[fill=transparent]{fill:#ffffff12}.vh{display:none}.subh{font-size:24px;font-weight:800;margin:26px 0 10px}.tw{overflow-x:auto}table.et{border-collapse:collapse;width:100%;font-size:17px;font-variant-numeric:tabular-nums}table.et th{color:#9aa7b4;font-weight:700;text-align:right;padding:6px 10px;border-bottom:1px solid #2a3542}table.et td{text-align:right;padding:6px 10px;border-bottom:1px solid #2a3542}table.et th:first-child,table.et td:first-child,table.et th:last-child,table.et td:last-child{text-align:left}table.et td:last-child{color:#9aa7b4;font-size:15px}table.et td:nth-child(5){color:#FFCB05;font-weight:800}.hl .vh{display:inline}
-.cnote{color:var(--muted);font-size:16px;margin-top:8px}
+.ccard rect.bar:hover{fill:var(--yellow)}.slot{cursor:pointer}.slot:hover .b{fill:var(--yellow)}.slot:hover .v,.slot:hover .x{fill:var(--yellow)}.slot:hover .d{fill:var(--yellow);r:6px}.slot:hover rect[fill=transparent]{fill:#ffffff0d}.hl .b[fill="#5B9BD5"],rect.bar.hl{fill:var(--yellow)!important}.hl .v,.hl .x{fill:var(--yellow)!important}.hl .d,circle.hl{fill:var(--yellow)!important}.hl rect[fill=transparent]{fill:#ffffff12}.vh{display:none}.subh{font-size:24px;font-weight:800;margin:26px 0 10px}.tw{overflow-x:auto}table.et{border-collapse:collapse;width:100%;font-size:17px;font-variant-numeric:tabular-nums}table.et th{color:#9aa7b4;font-weight:700;text-align:right;padding:6px 10px;border-bottom:1px solid #2a3542}table.et td{text-align:right;padding:6px 10px;border-bottom:1px solid #2a3542}table.et th:first-child,table.et td:first-child,table.et th:last-child,table.et td:last-child{text-align:left}table.et td:last-child{color:#9aa7b4;font-size:15px}table.et td:nth-child(5){color:#FFCB05;font-weight:800}.hl .vh{display:inline}
+.cnote{color:var(--muted);font-size:15px;margin-top:12px;text-align:center}
 .vsticky{position:sticky;top:0;z-index:30;background:rgba(15,20,25,.95);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border-bottom:1px solid var(--line);margin:0 0 14px}
-.vsticky h1{font-size:32px;margin:0}.vsticky .statusline{font-size:16px}.vsp{flex:1}.subt{display:flex;align-items:center;gap:10px;margin:4px 0 0}.subt b{font-size:19px;font-weight:800}.subt span{color:var(--muted);font-size:16px}
-.vsticky .vbar{max-width:1720px;margin:auto;padding:8px 28px}
+.vsticky h1{font-size:32px;margin:0}.vsticky .statusline{font-size:16px}.vsp{flex:1}.subt{display:flex;align-items:center;gap:10px;margin:26px 0 0}.subt b{font-size:25px;font-weight:800;letter-spacing:-.4px}.subt span{color:#fff;font-size:18px;font-weight:600}
+.vsticky .vbar{max-width:1116px;margin:auto;padding:8px 28px}
 .vbar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:14px 0 4px}
 .vlab{font-size:18px;font-weight:800;color:var(--yellow);letter-spacing:.02em}
 .vhint{font-size:16px;color:var(--muted)}
-.vtog{display:flex;gap:0;border:2px solid var(--yellow)}.vtog button{background:transparent;color:#fff;border:0;padding:8px 30px;font-size:20px;font-weight:800;font-family:inherit;cursor:pointer}.vtog button:not(.on):hover{background:#1b232c;color:var(--yellow)}.vtog button.on{background:var(--yellow);color:#0f1419;border-color:var(--yellow)}body.q .vm{display:none}body:not(.q) .vq{display:none}.lg{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}.lgi,.lgall,.lgnone{background:var(--bg);color:#fff;border:1px solid var(--line);padding:8px 14px;font-size:18px;font-family:inherit;cursor:pointer;display:flex;align-items:center;gap:7px}.lgi i{width:14px;height:14px;display:inline-block;border-radius:2px}.lgi.off{opacity:.35;text-decoration:line-through}.lgall,.lgnone{color:var(--muted);font-size:14px}.lc{min-height:200px}.lc text.pl{paint-order:stroke;stroke:#121921;stroke-width:4px;stroke-linejoin:round}.ltip{position:absolute;display:none;pointer-events:none;background:#fff;color:#0f1419;padding:12px 14px;font-size:17px;min-width:190px;box-shadow:0 4px 20px #0009;z-index:5}.ltip b{display:block;margin-bottom:4px}.ltip div{display:flex;align-items:center;gap:6px;line-height:1.5}.ltip i{width:10px;height:10px;display:inline-block;border-radius:2px}.ltip span{margin-left:auto;padding-left:14px;font-weight:700}.ltip em{font-style:normal;padding-left:12px;color:#555;font-weight:700;min-width:84px;text-align:right}.back{display:inline-block;color:#9aa7b4;font-size:15px;font-weight:700;text-decoration:none;letter-spacing:0}.back:hover{color:#FFCB05}.steps{margin:18px 0 4px;padding-left:26px;font-size:19px;line-height:1.9}.steps b{color:#fff}.steps b.o{color:#ED7D31}.steps b.y{color:#FFCB05}#sec-mech svg.m{display:none}.chips{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0 0}
+.vtog{display:flex;gap:0;border:2px solid var(--yellow)}.vtog button{background:transparent;color:#fff;border:0;padding:8px 30px;font-size:20px;font-weight:800;font-family:inherit;cursor:pointer}.vtog button:not(.on):hover{background:#1b232c;color:var(--yellow)}.vtog button.on{background:var(--yellow);color:#0f1419;border-color:var(--yellow)}body.q .vm{display:none}body:not(.q) .vq{display:none}.lg{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 26px;margin:14px 0 0}.lgi,.lgall{background:none;border:0;color:#fff;padding:6px 2px;font-size:21px;font-weight:800;font-family:inherit;cursor:pointer;display:flex;align-items:center;gap:10px}.lgi i{width:30px;height:5px;display:inline-block;border-radius:3px}.lgi.off{opacity:.38}.lgall{color:var(--muted);font-size:17px;font-weight:700}.lc{min-height:200px}.ltip{position:absolute;display:none;pointer-events:none;background:#fff;color:#0f1419;padding:12px 14px;font-size:17px;min-width:190px;box-shadow:0 4px 20px #0009;z-index:5}.ltip b{display:block;margin-bottom:4px}.ltip div{display:flex;align-items:center;gap:6px;line-height:1.5}.ltip i{width:10px;height:10px;display:inline-block;border-radius:2px}.ltip span{margin-left:auto;padding-left:14px;font-weight:700}.ltip em{font-style:normal;padding-left:12px;color:#555;font-weight:700;min-width:84px;text-align:right}.back{display:inline-block;color:#9aa7b4;font-size:15px;font-weight:700;text-decoration:none;letter-spacing:0}.back:hover{color:#FFCB05}.steps{margin:18px 0 4px;padding-left:26px;font-size:19px;line-height:1.9}.steps b{color:#fff}.steps b.o{color:#ED7D31}.steps b.y{color:#FFCB05}#sec-mech svg.m{display:none}.chips{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0 0}
 .chip{background:var(--bg);color:#fff;border:1px solid var(--line);padding:10px 18px;font-size:18px;font-family:inherit;cursor:pointer}
 .chip.on{border-color:var(--yellow);color:var(--yellow);font-weight:800}
 footer{color:var(--muted);padding:18px 0 40px;font-size:15px}
 .tooltip{position:fixed;pointer-events:none;background:#fff;color:#0f1419;padding:12px 16px;font-size:19px;font-weight:700;z-index:10;box-shadow:0 4px 20px #0008;display:none}
-@media(max-width:900px){header,main{padding:0 16px}h1{font-size:40px}.panel{padding:20px 14px}}
+@media(max-width:900px){header,main{padding:0 16px}h1{font-size:40px}}
 @media(max-width:600px){
- .lgi,.lgall,.lgnone{padding:6px 9px;font-size:14px}.ltip{font-size:13px;min-width:140px}
+ .lg{gap:0 16px;margin-top:10px}.lgi,.lgall{font-size:16px;gap:7px}.lgi i{width:20px;height:4px}.lgall{font-size:14px}.ltip{font-size:13px;min-width:140px}
  header,main{padding:0 10px}.vsticky{position:static}.vsticky h1{font-size:22px;width:100%}.vsticky .statusline{font-size:12px}.vsp{display:none}.vsticky .vbar{padding:8px 10px;gap:10px}.vtog button{padding:9px 22px;font-size:17px}.vlab{font-size:15px}.vhint{font-size:13px}header{padding-top:20px}h1{font-size:32px}.brandline{font-size:12px}.statusline{font-size:15px}
- .panel{padding:16px 8px}.panel h2{font-size:26px}.eyebrow{font-size:14px}
- .ccard{padding:12px 6px 8px}.ctitle b{font-size:20px}.cunit{font-size:15px}.cbadge{font-size:13px}
+ .panel{margin-bottom:40px}.panel h2{font-size:26px}.eyebrow{font-size:14px}
+ .ccard{padding:14px 8px 8px}.ctitle{gap:4px 8px}.ctitle b{font-size:22px}.cunit{font-size:15px}.subt b{font-size:20px}.subt span{font-size:15px}.csrc{font-size:12px}.cbadge{font-size:13px}
  .rpc{display:none}.rm{display:block}
  #sec-mech svg.pc{display:none}#sec-mech svg.m{display:block}.steps{font-size:15px;padding-left:20px}
  .chip{padding:8px 12px;font-size:16px}.cnote{font-size:13px}
@@ -664,7 +593,132 @@ let HL=[];const link=t=>{HL.forEach(x=>x.classList.remove('hl'));HL=[];const k=t
 document.addEventListener('touchstart',e=>{const t=e.target.closest&&e.target.closest('[data-tip]');if(!t){tt.style.display='none';return}const p=e.touches[0];show(p.clientX,p.clientY,link(t))},{passive:true});
 document.querySelectorAll('.vtog:not(.ctog):not(.gtog) button').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.vtog:not(.ctog):not(.gtog) button').forEach(x=>x.classList.toggle('on',x===b));document.body.classList.toggle('q',b.dataset.v==='q')}));document.querySelectorAll('.chip').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.vtog:not(.ctog):not(.gtog) button').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.vtog:not(.ctog):not(.gtog) button').forEach(x=>x.classList.toggle('on',x===b));document.body.classList.toggle('q',b.dataset.v==='q')}));document.querySelectorAll('.chip').forEach(x=>x.classList.toggle('on',x===b));document.querySelectorAll('.cpane').forEach(p=>p.hidden=p.dataset.c!==b.dataset.c)}));}"""
 
-LJS = 'function LC(root,CD,CV){const on={};CD.names.forEach(n=>on[n]=!CD.off.includes(n));\nconst fmtN=(v,d)=>{if(v==null)return \'—\';if(d>0&&Math.abs(v)>=9.95)d=0;return v.toLocaleString(\'ko-KR\',{minimumFractionDigits:d,maximumFractionDigits:d})};\nfunction nice(lo,hi){const span=hi-lo||1,raw=span/5,mag=Math.pow(10,Math.floor(Math.log10(raw)));const st=[1,2,2.5,5,10].map(s=>s*mag).find(s=>s>=raw);return {lo:Math.floor(lo/st)*st,hi:Math.ceil(hi/st)*st,st}}\nfunction draw(el){const view=CV,D=CD[view],kind=el.dataset.k,pct=kind!==\'val\',suf=pct?\'%\':\'\';\n const W=el.clientWidth;if(!W)return;const q=view===\'q\';const mob=W<600,nx=!!el.dataset.nx&&!mob,H=mob?(q?440:330):(+(q?el.dataset.hq:el.dataset.hm)||(q?660:460)),L=mob?46:72,R=q?(mob?12:24):(mob?56:80),T=34,B=nx?14:(q?(mob?50:60):(mob?32:40));const pw=W-L-R,ph=H-T-B,n=D.x.length;\n const src=kind===\'val\'?D.s:(kind===\'yoy\'?D.y:D.r);const names=CD.names.filter(x=>on[x]&&src[x]);const ser={};names.forEach(x=>ser[x]=src[x].map(v=>v==null?null:(kind===\'val\'?v/D.div:v)));\n let lo=0,hi=1;const all=names.flatMap(x=>ser[x]).filter(v=>v!=null);\n if(kind===\'val\'||kind===\'ratio\'){hi=Math.max(1,...all)}else{lo=-20;hi=80}\n const t=kind===\'yoy\'?{lo:-20,hi:80,st:20}:nice(lo,hi*1.06);const cl=v=>Math.max(t.lo,Math.min(t.hi,v));const tdg=t.st<1?1:0;\n const X=i=>L+pw*(n===1?.5:i/(n-1)),Y=v=>T+ph-ph*(cl(v)-t.lo)/(t.hi-t.lo);\n let s=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="display:block;font-family:inherit">`;\n for(let v=t.lo;v<=t.hi+1e-9;v+=t.st){s+=`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="${Math.abs(v)<1e-9?\'#5f6b77\':\'#2a3542\'}"/><text x="${L-8}" y="${Y(v)+5}" text-anchor="end" font-size="${mob?12:15}" fill="#9aa7b4">${fmtN(v,tdg)}${suf}</text>`}\n if(!q)D.x.forEach((x0,i)=>{if(i&&/ (4|7|10)월/.test(x0)){const x=X(i)-pw/(n-1)/2;s+=`<line x1="${x}" x2="${x}" y1="${T}" y2="${H-B}" stroke="#5a6673" stroke-dasharray="3 4"/>`}});\n D.yr.forEach((y,i)=>{if(!y)return;const x=q?X(i)-pw/(n-1)/2:X(i);if(i)s+=`<line x1="${x}" x2="${x}" y1="${T}" y2="${H-4}" stroke="#46525f"/>`;\n  if(q){s+=`<text x="${x+4}" y="${T-12}" font-size="${mob?13:17}" font-weight="800" fill="#fff">${y}</text>`}\n  else if(!nx&&(!mob||(+y)%2===0))s+=`<text x="${x+4}" y="${H-B+20}" font-size="${mob?13:17}" font-weight="700" fill="#9aa7b4">${y}</text>`});\n if(q&&!nx)D.x.forEach((lab,i)=>{if(mob&&i%2&&i!==n-1)return;const e=/E$/.test(lab);s+=`<text transform="translate(${X(i)+4},${T+ph+8}) rotate(-90)" text-anchor="end" font-size="${mob?11.5:14}" fill="${e?\'#FFCB05\':(i===n-1?\'#fff\':\'#9aa7b4\')}" font-weight="${i===n-1||e?800:400}">${lab}</text>`});\n const ends=[],boxes=[];const fs=mob?12.5:16;const dg=pct?0:(D.dg??1);\n const hit=b=>boxes.some(o=>b.x1<o.x2&&b.x2>o.x1&&b.y1<o.y2&&b.y2>o.y1);\n names.forEach((nm,k)=>{const c=CD.col[nm];let d=\'\';ser[nm].forEach((v,i)=>{if(v==null){return}d+=(d?\'L\':\'M\')+X(i).toFixed(1)+\',\'+Y(v).toFixed(1)});\n  s+=`<path d="${d}" fill="none" stroke="${c}" stroke-width="${k===0?3:2.4}" stroke-linejoin="round"/>`;\n  if(q){ser[nm].forEach((v,i)=>{if(v==null)return;const e=/E$/.test(D.x[i]);const ot=v>t.hi||v<t.lo;s+=`<circle cx="${X(i)}" cy="${Y(v)}" r="${e?5:ot?4.5:3.6}" fill="${e?\'#121921\':c}" stroke="${e?c:ot?\'#fff\':\'none\'}" stroke-width="2"/>`})}\n  const li=ser[nm].length-1,v=ser[nm][li];if(!q&&v!=null){s+=`<circle cx="${X(li)}" cy="${Y(v)}" r="4.5" fill="${c}"/>`;ends.push({c,v,y:Y(v)})}\n });\n if(q){\n  names.forEach(nm=>{const a=ser[nm];for(let i=0;i<a.length;i++){if(a[i]==null)continue;const x0=X(i),y0=Y(a[i]);boxes.push({x1:x0-4,x2:x0+4,y1:y0-4,y2:y0+4});\n    if(i+1<a.length&&a[i+1]!=null){const x1=X(i+1),y1=Y(a[i+1]);for(let t=.1;t<1;t+=.1){const x=x0+(x1-x0)*t,y=y0+(y1-y0)*t;boxes.push({x1:x-1.5,x2:x+1.5,y1:y-1.5,y2:y+1.5})}}}});\n  names.forEach(nm=>{const c=CD.col[nm];ser[nm].forEach((v,i)=>{if(v==null)return;if(v>t.hi||v<t.lo)return;const tx=fmtN(v,dg)+suf,w=tx.length*fs*.6+4,x=Math.max(X(i),L+w/2+2),y=Y(v);\n   const cand=[];for(const off of [7,15,24]){cand.push({x1:x-w/2,x2:x+w/2,y1:y-off-fs,y2:y-off},{x1:x-w/2,x2:x+w/2,y1:y+off,y2:y+off+fs})}\n   const b=cand.find(o=>!hit(o)&&o.y1>T-2&&o.y2<T+ph+2&&o.x2<W);if(!b)return;boxes.push(b);\n   s+=`<text class="pl" x="${x}" y="${b.y2-2}" text-anchor="middle" font-size="${fs}" font-weight="800" fill="${c}">${tx}</text>`})})}\n ends.sort((a,b)=>a.y-b.y);for(let k=1;k<ends.length;k++){if(ends[k].y-ends[k-1].y<17)ends[k].y=ends[k-1].y+17}\n ends.forEach(e=>{s+=`<text x="${W-R+8}" y="${e.y+5}" font-size="${mob?13:16}" font-weight="800" fill="${e.c}">${fmtN(e.v,dg)}${suf}</text>`});\n s+=`<g class="hv"></g><rect class="ov" x="${L}" y="${T-20}" width="${pw}" height="${ph+20}" fill="transparent"/></svg><div class="ltip"></div>`;\n el.innerHTML=s;el.style.position=\'relative\';\n const ov=el.querySelector(\'.ov\'),hv=el.querySelector(\'.hv\'),tip=el.querySelector(\'.ltip\');\n el.__hl=i=>{const x=X(i);let g=`<line x1="${x}" x2="${x}" y1="${T}" y2="${T+ph}" stroke="#FFCB05" stroke-dasharray="3 3"/>`;\n  const rows=names.map(nm=>({nm,v:ser[nm][i]})).filter(o=>o.v!=null).sort((a,b)=>b.v-a.v);let ly=-99;\n  const lab=[];rows.forEach(o=>{const c=CD.col[o.nm],yy=Y(o.v);g+=`<circle cx="${x}" cy="${yy}" r="6.5" fill="${c}" stroke="#fff" stroke-width="2.2"/>`;let ty=yy+5;if(lab.length&&ty-lab[lab.length-1]<fs+9)ty=lab[lab.length-1]+fs+9;lab.push(ty);const tx=fmtN(o.v,dg)+suf,bw=tx.length*(fs+1)*.62+12,right=x+bw+16<W-R,bx=right?x+11:x-11-bw;g+=`<rect x="${bx}" y="${ty-fs-1}" width="${bw}" height="${fs+8}" rx="3" fill="#0f1419" stroke="${c}" stroke-width="1.5"/><text x="${bx+bw/2}" y="${ty+2}" text-anchor="middle" font-size="${fs+1}" font-weight="800" fill="${c}">${tx}</text>`});hv.innerHTML=g};\n el.__clr=()=>{hv.innerHTML=\'\'};\n const sib=()=>{const c=el.closest(\'.ccard\');return c?[...c.querySelectorAll(\'.lc\')]:[el]};\n const move=(cx,cy)=>{const r=el.getBoundingClientRect();const i=Math.max(0,Math.min(n-1,Math.round((cx-r.left-L)/pw*(n-1))));\n  sib().forEach(e=>e.__hl&&e.__hl(i));\n  const rows=names.map(nm=>({nm,v:ser[nm][i],s:D.s[nm]?D.s[nm][i]:null,y:D.y&&D.y[nm]?D.y[nm][i]:null})).filter(o=>o.v!=null).sort((a,b)=>b.v-a.v);\n  const both=kind!==\'ratio\';\n  tip.innerHTML=`<b>${D.full[i]}</b>`+rows.map(o=>`<div><i style="background:${CD.col[o.nm]}"></i>${o.nm}<span>${both?(o.s==null?\'—\':fmtN(o.s/D.div,D.dg??1)+\' \'+D.unit):fmtN(o.v,dg)+\'%\'}</span>${both?`<em>YoY ${o.y==null?\'—\':fmtN(o.y,0)+\'%\'}</em>`:\'\'}</div>`).join(\'\')+(D.note&&D.note[i]?`<div style="color:#666;font-size:12px">${D.note[i]}</div>`:\'\');\n  tip.style.display=\'block\';const tw=tip.offsetWidth;let lx=cx-r.left+16;if(lx+tw>W)lx=cx-r.left-tw-16;tip.style.left=Math.max(0,lx)+\'px\';tip.style.top=Math.max(0,cy-r.top-40)+\'px\'};\n ov.addEventListener(\'mousemove\',e=>move(e.clientX,e.clientY));ov.addEventListener(\'mouseleave\',()=>{sib().forEach(e=>e.__clr&&e.__clr());tip.style.display=\'none\'});\n ov.addEventListener(\'touchstart\',e=>{const p=e.touches[0];move(p.clientX,p.clientY)},{passive:true});ov.addEventListener(\'touchmove\',e=>{const p=e.touches[0];move(p.clientX,p.clientY)},{passive:true});\n}\nconst charts=[...root.querySelectorAll(\'.lc\')];const redraw=()=>charts.forEach(draw);\nconst syncLg=()=>root.querySelectorAll(\'.lgi\').forEach(b=>b.classList.toggle(\'off\',!on[b.dataset.n]));\nroot.querySelectorAll(\'.lgi\').forEach(b=>b.addEventListener(\'click\',()=>{on[b.dataset.n]=!on[b.dataset.n];syncLg();redraw()}));\nroot.querySelectorAll(\'.lgall\').forEach(b=>b.addEventListener(\'click\',()=>{CD.names.forEach(n=>on[n]=true);syncLg();redraw()}));\nroot.querySelectorAll(\'.lgnone\').forEach(b=>b.addEventListener(\'click\',()=>{CD.names.forEach(n=>on[n]=false);syncLg();redraw()}));\nconst sec=root.closest(\'section\')||root;sec.querySelectorAll(\'.ctog button\').forEach(b=>b.addEventListener(\'click\',()=>{CV=b.dataset.v;sec.querySelectorAll(\'.ctog button\').forEach(x=>x.classList.toggle(\'on\',x.dataset.v===CV));redraw()}));\nsyncLg();redraw();(window.__lcr=window.__lcr||[]).push(redraw);let rt;new ResizeObserver(()=>{clearTimeout(rt);rt=setTimeout(redraw,80)}).observe(document.body);}\nLC(document.getElementById(\'cg-c\'),__CDATA__,\'q\');\ndocument.querySelectorAll(\'[data-lc]\').forEach(el=>LC(el,JSON.parse(el.dataset.lc),\'q\'));\nif(document.getElementById(\'cg-r\'))LC(document.getElementById(\'cg-r\'),__RDATA__,\'q\');\ndocument.querySelectorAll(\'.gtog button\').forEach(b=>b.addEventListener(\'click\',()=>{document.querySelectorAll(\'.gtog button\').forEach(x=>x.classList.toggle(\'on\',x===b));const r=b.dataset.g===\'r\';document.getElementById(\'cg-r\').style.display=r?\'\':\'none\';document.getElementById(\'cg-c\').style.display=r?\'none\':\'\';(window.__lcr||[]).forEach(f=>f())}));\nLC(document.getElementById(\'sec-cmp\'),__CMP__,\'q\');\n'.replace('__CDATA__', json.dumps(CDATA, ensure_ascii=False)).replace('__CMP__', json.dumps(CMP, ensure_ascii=False)).replace('__RDATA__', json.dumps(RDATA, ensure_ascii=False))
+LJS = r'''const FN={
+ num(v,d){if(v==null)return '—';v=+v.toFixed(d)+0;if(d>0&&Math.abs(v)>=9.95)d=0;return v.toLocaleString('ko-KR',{minimumFractionDigits:d,maximumFractionDigits:d})},
+ tick:(v,st)=>+v.toFixed(2)===Math.round(v)?FN.num(Math.round(v),0):v.toFixed(st<.1?2:1),
+ nice(hi){const raw=(hi||1)/5,mag=Math.pow(10,Math.floor(Math.log10(raw)));const st=[1,2,2.5,5,10].map(s=>s*mag).find(s=>s>=raw*.999);return {lo:0,hi:Math.ceil(hi/st-1e-9)*st||st,st}},
+ cw:c=>c>'\u2e80'?.88:/[0-9]/.test(c)?.62:/[.,:·'|ijl ]/.test(c)?.32:/[()\/frt-]/.test(c)?.4:/[A-ZmwMW%]/.test(c)?.87:.61,   // 42dot Sans 굵은 글씨 실측 폭
+ w(t,fs){return [...String(t)].reduce((a,c)=>a+FN.cw(c),0)*fs},
+ T:(x,y,t,fs,c,o='')=>`<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" font-size="${fs}" font-weight="800" fill="${c}" ${o}>${t}</text>`,
+ // 긴 이름은 두 줄로
+ wrap(t,fs,max){if(FN.w(t,fs)<=max||!/ /.test(t))return [t];const p=t.split(' ');let best=null;for(let i=1;i<p.length;i++){const a=p.slice(0,i).join(' '),b=p.slice(i).join(' '),m=Math.max(FN.w(a,fs),FN.w(b,fs));if(!best||m<best.m)best={m,l:[a,b]}}return best.l},
+ // 선 끝 이름: 끝 높이에 두고, 붙으면 위아래로 벌림
+ spread(E,y0,y1,fs){E.sort((a,b)=>a.y-b.y);const tot=E.reduce((a,e)=>a+e.l.length*fs*1.18,0),k=Math.min(1,(y1-y0)/tot),h=e=>e.l.length*fs*1.18*k;E.forEach(e=>e.p=Math.max(y0+h(e)/2,Math.min(y1-h(e)/2,e.y)));
+  for(let r=0;r<300;r++){let mv=0;for(let i=1;i<E.length;i++){const d=(h(E[i])+h(E[i-1]))/2-(E[i].p-E[i-1].p);if(d>.1){E[i-1].p-=d/2;E[i].p+=d/2;mv=1}}
+   let c=y0;E.forEach(e=>{e.p=Math.max(e.p,c+h(e)/2);c=e.p+h(e)/2});c=y1;[...E].reverse().forEach(e=>{e.p=Math.min(e.p,c-h(e)/2);c=e.p-h(e)/2});if(!mv)break}return fs*k},
+ // x축: 연도 구분선 + 날짜(칸이 넉넉하면 가로, 좁으면 세로)
+ axis(X,sl,x0,xs,yr,T,yb,mob,line){let s='';const fs=mob?12:14,n=xs.length,flat=Math.max(...xs.map(t=>FN.w(t,fs)))+6<sl,every=flat?1:Math.max(1,Math.ceil((fs+1)/sl)),last=n-1;
+  yr.forEach((y,i)=>{if(!y||!i)return;const x=X(i)-sl/2;s+=`<line x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${T}" y2="${yb}" stroke="#fff" stroke-opacity=".13"/>`});
+  xs.forEach((t,i)=>{const e=/E$/.test(t),show=every===1||i===last||(i%every===(last%every)&&last-i>=every);if(!show)return;const c=e||i===last?'#FFCB05':'#c5cdd6';
+   s+=flat?FN.T(X(i),yb+fs+8,t,fs,c,'text-anchor="middle"'):`<text transform="translate(${(X(i)+fs*.36).toFixed(1)},${yb+9}) rotate(-90)" text-anchor="end" font-size="${fs}" font-weight="700" fill="${c}">${t}</text>`});
+  return {s,h:flat?fs+18:Math.max(...xs.map(t=>FN.w(t,fs)))+18}},
+ // 날짜 줄 끌기: 왼→오 = 그 기간 확대, 오→왼 = 바로 전 기간, 두 번 누르기 = 전체
+ zoom(st,svg,strip,N,at,redraw){if(!strip)return;let a=null,box=null;const px=e=>{const r=svg.getBoundingClientRect();return (e.clientX-r.left)*(svg.viewBox.baseVal.width/r.width)};
+  strip.addEventListener('pointerdown',e=>{a=px(e);try{strip.setPointerCapture(e.pointerId)}catch(_){}box=document.createElementNS('http://www.w3.org/2000/svg','rect');box.setAttribute('y',strip.getAttribute('data-t'));box.setAttribute('height',+strip.getAttribute('y')+ +strip.getAttribute('height')-strip.getAttribute('data-t'));box.setAttribute('fill','#FFCB05');box.setAttribute('fill-opacity','.14');box.setAttribute('width',0);svg.appendChild(box)});
+  strip.addEventListener('pointermove',e=>{if(a==null)return;const b=px(e);box.setAttribute('x',Math.min(a,b));box.setAttribute('width',Math.abs(b-a))});
+  const end=e=>{if(a==null)return;const b=px(e),d=b-a;const i=at(Math.min(a,b)),j=at(Math.max(a,b));a=null;box.remove();if(Math.abs(d)<12)return;
+   if(d>0){if(j-i<1)return;st.hist.push(st.z);st.z=[st.z[0]+i,st.z[0]+j]}else st.z=st.hist.pop()||[0,N-1];redraw()};
+  strip.addEventListener('pointerup',end);strip.addEventListener('pointercancel',()=>{a=null;box&&box.remove()});
+  strip.addEventListener('dblclick',()=>{st.z=[0,N-1];st.hist=[];redraw()})},
+ strip:(x,y,w,h,t)=>`<rect class="zs" x="${x}" y="${y}" width="${w}" height="${h}" data-t="${t}" fill="transparent"/>`,
+};
+/* 막대(금액)·꺾은선(YoY) — 숫자는 전부 가로. D={k,x,full,yr,v,y,est,unit} */
+function BC(card){const D=JSON.parse(card.dataset.bc),N=D.k.length,st={z:[0,N-1],hist:[]},els=[...card.querySelectorAll('.bc')];
+ const esc=t=>String(t).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
+ const draw=el=>{const W=el.clientWidth;if(!W)return;const [a,b]=st.z,cut=q=>q.slice(a,b+1),K=cut(D.k),xs=cut(D.x),V=cut(el.dataset.k==='y'?D.y:D.v),FL=cut(D.full),yr=cut(D.yr),n=K.length,yoy=el.dataset.k==='y';
+  const L=58,R=14,T=46,pw=W-L-R,sl=pw/n,X=i=>L+sl*(i+.5),ph=yoy?280:340,yb=T+ph;let s='',t='',o='';
+  const ax=FN.axis(X,sl,L,xs,yr,T-22,yb,false),H=yb+ax.h;
+  const nm=v=>yoy?FN.num(v,0)+'%':FN.num(v,D.dg??1);
+  const ew=Math.max(...V.map(v=>v==null?0:FN.w(nm(v),1))),fs=Math.min(20,Math.max(n>70?12.5:n>40?14:16,(sl-3)/ew));
+  const t0=yoy?{lo:-20,hi:80,st:20}:FN.nice(Math.max(...V.filter(v=>v!=null),0)*1.04),pad=yoy?26:0,cl=v=>Math.max(t0.lo,Math.min(t0.hi,v)),Y=v=>yb-pad-(ph-2*pad)*(cl(v)-t0.lo)/(t0.hi-t0.lo);
+  for(let v=t0.lo;v<=t0.hi+1e-9;v+=t0.st)s+=`<line x1="${L}" x2="${W-R}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" stroke="#fff" stroke-opacity="${Math.abs(v)<1e-9?.32:.08}"/>`+FN.T(L-9,Y(v)+5,FN.tick(v,t0.st)+(yoy?'%':''),14.5,'#c5cdd6','text-anchor="end"');
+  s+=ax.s;const put=[],P=V.map((v,i)=>v==null?null:{x:X(i),y:Y(v)}),lastR=(()=>{for(let i=n-1;i>=0;i--)if(V[i]!=null&&K[i]!==D.est)return i;return -1})();
+  const col=i=>K[i]===D.est||i===lastR&&b===N-1||i===lastR&&i===n-1?'#FFCB05':yoy?(V[i]<0?'#ED7D31':'#8FC0EE'):'#fff';
+  const hitT=(x,y,w,f)=>put.some(q=>Math.abs(q.x-x)<(q.w+w)/2+1.5&&Math.abs(q.y-y)<Math.max(f,q.f)*.84);
+  const lineY=x=>{for(let i=1;i<n;i++){const p=P[i-1],q=P[i];if(p&&q&&x>=p.x&&x<=q.x)return p.y+(q.y-p.y)*(x-p.x)/(q.x-p.x)}return null};
+  const lab={};
+  if(yoy){let d='',on=false,dl='';P.forEach((p,i)=>{if(!p){on=false;return}if(K[i]===D.est){if(P[i-1])dl=`<path d="M${P[i-1].x} ${P[i-1].y}L${p.x} ${p.y}" stroke="#FFCB05" stroke-width="2.6" stroke-dasharray="6 4" fill="none"/>`;return}d+=(on?'L':'M')+p.x.toFixed(1)+' '+p.y.toFixed(1);on=true});
+   s+=`<path d="${d}" fill="none" stroke="#5B9BD5" stroke-width="3" stroke-linejoin="round"/>`+dl;
+   // 꼭짓점·최신부터 자리를 잡고, 나머지는 빈 자리에
+   const ord=P.map((p,i)=>i).filter(i=>P[i]).sort((i,j)=>{const w=q=>q===n-1||q===lastR?1e9:Math.abs(V[q]-((V[q-1]??V[q])+(V[q+1]??V[q]))/2);return w(j)-w(i)});
+   ord.forEach(i=>{const p=P[i],v=V[i],big=i===lastR||K[i]===D.est,f=big?fs*1.18:fs,tx=nm(v),w=FN.w(tx,f),x=Math.max(L+w/2,Math.min(p.x,W-w/2-2)),l=P[i-1]||P[i+1]||p,r=P[i+1]||P[i-1]||p,low=v<t0.lo||(v<=t0.hi&&(l.y+r.y)/2<p.y);let best=null;
+    for(const [y,c0] of [[p.y-11,low?3:0],[p.y+f+7,low?0:3],[p.y-11-f*.95,6],[p.y+f*1.95+7,6],[p.y-11-f*1.9,9],[p.y+f*2.9+7,9]]){let c=c0;if(y-f<T-24||y>yb-3)c+=40;if(hitT(x,y,w,f))c+=100;for(const dx of [-w/2,-w/4,0,w/4,w/2]){const ly=lineY(x+dx);if(ly!=null&&ly>y-f*.85&&ly<y+3)c+=3}if(!best||c<best.c)best={y,c}}
+    if(best.c>=100){lab[i]=`<g class="vh">${FN.T(x,p.y-11,tx,f,col(i),'class="v pl" text-anchor="middle"')}</g>`;return}
+    put.push({x,y:best.y,w,f});lab[i]=FN.T(x,best.y,tx,+f.toFixed(1),col(i),'class="v pl" text-anchor="middle"')})}
+  else V.forEach((v,i)=>{if(v==null)return;const big=i===lastR||K[i]===D.est,f=big&&sl>16?fs*1.12:fs,tx=nm(v),w=FN.w(tx,f),x=Math.min(X(i),W-w/2-2);let y=Y(v)-7;for(let k=0;k<6;k++){if(!hitT(x,y,w,f))break;const c=put.find(q=>Math.abs(q.x-x)<(q.w+w)/2+1.5&&Math.abs(q.y-y)<Math.max(f,q.f)*.84);y=c.y-f*.86}put.push({x,y,w,f});lab[i]=FN.T(x,y,tx,+f.toFixed(1),col(i),'class="v pl" text-anchor="middle"')});
+  const bw=Math.min(sl*.8,46),r=sl<13?3.4:sl<24?4.6:6;
+  const top=[];V.forEach((v,i)=>{const e=K[i]===D.est,x=X(i),tip=`${FL[i]}${e?' 예상':''} · ${v==null?'—':nm(v)+(yoy?'':' '+D.unit)}`;let m='';
+   if(v!=null){const c=col(i);if(yoy){const y=Y(v),up=v>t0.hi,dn=v<t0.lo,q=r*1.25;m=up?`<path class="d" d="M${x-q} ${y+q}L${x+q} ${y+q}L${x} ${y-q}Z" fill="#fff"/>`:dn?`<path class="d" d="M${x-q} ${y-q}L${x+q} ${y-q}L${x} ${y+q}Z" fill="#fff"/>`:`<circle class="d" cx="${x}" cy="${y}" r="${r}" fill="${e?'#161d25':c==='#8FC0EE'?'#5B9BD5':c}" stroke="${e?'#FFCB05':'none'}" stroke-width="2.4"/>`}
+    else m=e?`<rect class="b" x="${x-bw/2}" y="${Y(v)}" width="${bw}" height="${Math.max(1,yb-Y(v))}" fill="#FFCB05" fill-opacity=".2" stroke="#FFCB05" stroke-width="2" stroke-dasharray="5 3"/>`:`<rect class="b" x="${(x-bw/2).toFixed(1)}" y="${Y(v).toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(1,yb-Y(v)).toFixed(1)}" fill="${c==='#FFCB05'?c:'#5B9BD5'}"/>`}
+   s+=`<g data-g="${i}">${m}</g>`;
+   t+=`<g data-g="${i}" pointer-events="none">${lab[i]||''}</g>`;
+   o+=`<rect x="${(x-sl/2).toFixed(1)}" y="${T-34}" width="${sl.toFixed(1)}" height="${ph+34}" fill="transparent" data-i="${i}" data-k="${K[i]}"${yoy&&v!=null?` data-y="${nm(v)}"`:''} data-tip="${esc(tip)}"/>`});
+  el.innerHTML=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img">${s}${t}${o}${FN.strip(L,yb+1,pw,H-yb-1,T-22)}</svg>`;
+  FN.zoom(st,el.firstChild,el.querySelector('.zs'),N,x=>Math.max(0,Math.min(n-1,Math.floor((x-L)/sl))),()=>els.forEach(draw));
+  const G=i=>el.querySelectorAll(`[data-g="${i}"]`);el.__hl=i=>{el.__clr();G(i).forEach(g=>g.classList.add('hl'))};el.__clr=()=>el.querySelectorAll('.hl').forEach(g=>g.classList.remove('hl'));
+  const mv=e=>{const q=e.target.closest('[data-i]');els.forEach(x=>q?x.__hl&&x.__hl(q.dataset.i):x.__clr&&x.__clr())};
+  el.onmousemove=mv;el.onmouseleave=()=>els.forEach(x=>x.__clr&&x.__clr())};
+ const re=()=>els.forEach(draw);re();(window.__lcr=window.__lcr||[]).push(re)}
+/* 여러 선 — 선 끝에 이름, 점마다 숫자(선 색), 범례는 카드 밖 */
+function LC(root,CD,CV){const on={},ST={};CD.names.forEach(n=>on[n]=!CD.off.includes(n));
+function draw(el){const view=CV,D0=CD[view],N=D0.x.length,st=ST[view]=ST[view]||{z:[el.clientWidth<600&&view==='m'?Math.max(0,N-24):0,N-1],hist:[]},[za,zb]=st.z,cut=o=>o&&Object.fromEntries(Object.entries(o).map(([k,v])=>[k,v.slice(za,zb+1)]));
+ const D={...D0,x:D0.x.slice(za,zb+1),yr:D0.yr.slice(za,zb+1),full:D0.full.slice(za,zb+1),note:D0.note&&D0.note.slice(za,zb+1),s:cut(D0.s),y:cut(D0.y),r:cut(D0.r)};
+ const kind=el.dataset.k,pct=kind!=='val',suf=pct?'%':'',W=el.clientWidth;if(!W)return;const mob=W<600,n=D.x.length,dg=pct?0:(D.dg??1);
+ const src=kind==='val'?D.s:(kind==='yoy'?D.y:D.r),names=CD.names.filter(x=>on[x]&&src[x]),ser={};names.forEach(x=>ser[x]=src[x].map(v=>v==null?null:(kind==='val'?v/D.div:v)));
+ const T=mob?34:40,L=mob?44:62,fn=mob?14:20,fv=mob?13:n>40?14:17,fl=mob?16:21,nmax=mob?84:190,lines={};CD.names.forEach(x=>lines[x]=FN.wrap(x,fn,nmax));
+ const all=names.flatMap(x=>ser[x]).filter(v=>v!=null),t=kind==='yoy'?{lo:-20,hi:80,st:20}:FN.nice(Math.max(1,...all)*1.05),cl=v=>Math.max(t.lo,Math.min(t.hi,v));
+ const lastI=x=>{for(let i=n-1;i>=0;i--)if(ser[x][i]!=null)return i;return -1};
+ const lw=Math.max(0,...names.map(x=>{const i=lastI(x);return i<0?0:FN.w(FN.num(ser[x][i],dg)+suf,fl)}))/2+6;
+ const ly=names.map(x=>{const i=lastI(x);return i<0?null:(cl(ser[x][i])-t.lo)/(t.hi-t.lo)*(mob?300:380)}).filter(v=>v!=null).sort((a,b)=>a-b),side=names.length>1&&((!mob&&(W-L-200)/n<20)||ly.some((v,i)=>i&&v-ly[i-1]<fl*1.25));   // 점이 촘촘하면 최신 숫자를 이름 옆에
+ const nw=Math.max(0,...names.flatMap(x=>lines[x].map((l,j)=>FN.w(l+(side&&j===lines[x].length-1&&lastI(x)>=0?' '+FN.num(ser[x][lastI(x)],dg)+suf:''),fn)))),R=Math.min(W*.42,(side?12:lw)+nw+4);
+ const ph=mob?(kind==='val'?330:270):(kind==='val'?430:kind==='ratio'?360:330),yb=T+ph,pw=W-L-R,sl=n>1?pw/(n-1):pw,X=i=>n===1?L+pw/2:L+pw*i/(n-1),pad=kind==='yoy'?22:0,Y=v=>yb-pad-(ph-2*pad)*(cl(v)-t.lo)/(t.hi-t.lo);
+ const ax=FN.axis(X,sl,L,D.x,D.yr,T-18,yb,mob),H=yb+ax.h;let s='',lb='';
+ for(let v=t.lo;v<=t.hi+1e-9;v+=t.st)s+=`<line x1="${L}" x2="${L+pw}" y1="${Y(v)}" y2="${Y(v)}" stroke="#fff" stroke-opacity="${Math.abs(v)<1e-9?.32:.08}"/>`+FN.T(L-9,Y(v)+5,FN.tick(v,t.st)+suf,mob?12:14.5,'#c5cdd6','text-anchor="end"');
+ s+=ax.s;
+ const put=[],P={};names.forEach(x=>P[x]=ser[x].map((v,i)=>v==null?null:{x:X(i),y:Y(v)}));
+ const lineY=(x,px)=>{const q=(px-L)/sl,a=Math.floor(q),A=P[x][a],B=P[x][a+1];return A&&B?A.y+(B.y-A.y)*(q-a):null};
+ const r=sl<(mob?9:12)?0:sl<22?4:5.5;
+ names.forEach(x=>{const c=CD.col[x];let d='',pen=false,de='';P[x].forEach((p,i)=>{if(!p){pen=false;return}if(/E$/.test(D.x[i])&&P[x][i-1]){de=`M${P[x][i-1].x} ${P[x][i-1].y}L${p.x} ${p.y}`;return}d+=(pen?'L':'M')+p.x.toFixed(1)+' '+p.y.toFixed(1);pen=true});
+  s+=`<path d="${d}" fill="none" stroke="${c}" stroke-width="${mob?2.6:3.4}" stroke-linejoin="round"/>`+(de?`<path d="${de}" fill="none" stroke="${c}" stroke-width="3" stroke-dasharray="6 5"/>`:'')});
+ names.forEach(x=>{const c=CD.col[x],li=lastI(x);P[x].forEach((p,i)=>{if(!p)return;const v=ser[x][i],e=/E$/.test(D.x[i]),q=Math.max(r,3.4)*1.3;if(v>t.hi)s+=`<path d="M${p.x-q} ${p.y+q}L${p.x+q} ${p.y+q}L${p.x} ${p.y-q}Z" fill="${c}"/>`;else if(v<t.lo)s+=`<path d="M${p.x-q} ${p.y-q}L${p.x+q} ${p.y-q}L${p.x} ${p.y+q}Z" fill="${c}"/>`;else if(r||i===li)s+=`<circle cx="${p.x}" cy="${p.y}" r="${i===li?Math.max(r,mob?4:5)+1:r}" fill="${e?'#161d25':c}" stroke="${e?c:'none'}" stroke-width="2.6"/>`})});
+ // 숫자: 최신 → 꼭짓점 순으로 자리를 잡음. 다른 숫자와는 겹치지 않게
+ const Q=[];names.forEach((x,j)=>{const li=lastI(x);P[x].forEach((p,i)=>{if(!p||side&&i===li)return;const v=ser[x][i],a=ser[x][i-1]??v,b=ser[x][i+1]??v;Q.push({x,i,p,v,last:i===li,w:i===li?1e9:Math.abs(v-(a+b)/2)/(t.hi-t.lo)+(i===0?.3:0)-j*.01})})});
+ Q.sort((a,b)=>b.w-a.w).forEach(q=>{const f=q.last?fl:fv,tx=FN.num(q.v,dg)+suf,w=FN.w(tx,f),x=Math.max(L+w/2-6,Math.min(q.p.x,W-w/2-1)),l=P[q.x][q.i-1]||P[q.x][q.i+1]||q.p,rr=P[q.x][q.i+1]||P[q.x][q.i-1]||q.p,low=q.v<t.lo||(q.v<=t.hi&&(l.y+rr.y)/2<q.p.y);let best=null;
+  for(const [y,c0] of [[q.p.y-11,low?3:0],[q.p.y+f+7,low?0:3],[q.p.y-11-f*.95,7],[q.p.y+f*1.95+7,7]]){let c=c0;if(y-f<T-26||y>yb-3)c+=40;if(put.some(o=>Math.abs(o.x-x)<(o.w+w)/2+3&&Math.abs(o.y-y)<Math.max(f,o.f)*.86))c+=100;
+   names.forEach(z=>{for(const dx of [-w/2,-w/4,0,w/4,w/2]){const ly=lineY(z,x+dx);if(ly!=null&&ly>y-f*.85&&ly<y+3)c+=z===q.x?2:3.2}if(z!==q.x){const o=P[z][q.i];if(o&&o.y>Math.min(q.p.y,y-f*.6)&&o.y<Math.max(q.p.y,y-f*.2))c+=14}});if(!best||c<best.c)best={y,c}}
+  if(best.c>=100||(!q.last&&best.c>(mob&&sl<9?7:sl<14?12:30)))return;put.push({x,y:best.y,w,f});lb+=FN.T(x,best.y,tx,f,CD.col[q.x],'class="pl" text-anchor="middle"')});
+ if(names.length){const E=names.filter(x=>lastI(x)>=0).map(x=>{const i=lastI(x),l=[...lines[x]];if(side)l[l.length-1]+=' '+FN.num(ser[x][i],dg)+suf;return {x,l,y:P[x][i].y}}),f=FN.spread(E,T-24,yb,fn);
+  E.forEach(e=>e.l.forEach((l,j)=>lb+=FN.T(L+pw+(side?12:lw),e.p+f*.36+(j-(e.l.length-1)/2)*f*1.12,l,+f.toFixed(1),CD.col[e.x],`class="pl enm" data-n="${e.x}"`)))}
+ el.innerHTML=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img">${s}${lb}<g class="hv" pointer-events="none"></g><rect class="ov" x="${L-6}" y="${T-26}" width="${pw+12}" height="${ph+26}" fill="transparent"/>${FN.strip(L,yb+1,pw,H-yb-1,T-18)}</svg><div class="ltip"></div>`;
+ el.style.position='relative';const svg=el.firstChild,ov=el.querySelector('.ov'),hv=el.querySelector('.hv'),tip=el.querySelector('.ltip');
+ FN.zoom(st,svg,el.querySelector('.zs'),N,x=>Math.max(0,Math.min(n-1,Math.round((x-L)/sl))),redraw);
+ el.querySelectorAll('.enm').forEach(b=>b.addEventListener('click',()=>tog(b.dataset.n)));
+ el.__hl=i=>{const x=X(i);let g=`<line x1="${x}" x2="${x}" y1="${T}" y2="${yb}" stroke="#FFCB05" stroke-dasharray="3 3"/>`;const rows=names.map(z=>({z,v:ser[z][i]})).filter(o=>o.v!=null).sort((a,b)=>b.v-a.v),lab=[],f=fv+1;
+  rows.forEach(o=>{const c=CD.col[o.z],yy=Y(o.v);g+=`<circle cx="${x}" cy="${yy}" r="7" fill="${c}" stroke="#fff" stroke-width="2.2"/>`;let ty=yy+5;if(lab.length&&ty-lab[lab.length-1]<f+8)ty=lab[lab.length-1]+f+8;lab.push(ty);const tx=FN.num(o.v,dg)+suf,bw=FN.w(tx,f)+12,bx=x+bw+16<W?x+11:x-11-bw;g+=`<rect x="${bx}" y="${ty-f-1}" width="${bw}" height="${f+8}" rx="3" fill="#0f1419" stroke="${c}" stroke-width="1.5"/>`+FN.T(bx+bw/2,ty+2,tx,f,c,'text-anchor="middle"')});hv.innerHTML=g};
+ el.__clr=()=>{hv.innerHTML=''};
+ const sib=()=>{const c=el.closest('.ccard');return c?[...c.querySelectorAll('.lc')]:[el]};
+ const move=(cx,cy)=>{const b=el.getBoundingClientRect(),i=Math.max(0,Math.min(n-1,Math.round((cx-b.left-L)/sl)));sib().forEach(e=>e.__hl&&e.__hl(i));
+  const rows=names.map(z=>({z,v:ser[z][i],s:D.s[z]?D.s[z][i]:null,y:D.y&&D.y[z]?D.y[z][i]:null})).filter(o=>o.v!=null).sort((a,b)=>b.v-a.v),both=kind!=='ratio';
+  tip.innerHTML=`<b>${D.full[i]}</b>`+rows.map(o=>`<div><i style="background:${CD.col[o.z]}"></i>${o.z}<span>${both?(o.s==null?'—':FN.num(o.s/D.div,D.dg??1)+' '+D.unit):FN.num(o.v,dg)+'%'}</span>${both?`<em>YoY ${o.y==null?'—':FN.num(o.y,0)+'%'}</em>`:''}</div>`).join('')+(D.note&&D.note[i]?`<div style="color:#666;font-size:12px">${D.note[i]}</div>`:'');
+  tip.style.display='block';const tw=tip.offsetWidth;let lx=cx-b.left+16;if(lx+tw>W)lx=cx-b.left-tw-16;tip.style.left=Math.max(0,lx)+'px';tip.style.top=Math.max(0,cy-b.top-40)+'px'};
+ ov.addEventListener('mousemove',e=>move(e.clientX,e.clientY));ov.addEventListener('mouseleave',()=>{sib().forEach(e=>e.__clr&&e.__clr());tip.style.display='none'});
+ const th=e=>{const p=e.touches[0];move(p.clientX,p.clientY)};ov.addEventListener('touchstart',th,{passive:true});ov.addEventListener('touchmove',th,{passive:true});
+}
+const charts=[...root.querySelectorAll('.lc')],redraw=()=>charts.forEach(draw);
+const syncLg=()=>root.querySelectorAll('.lgi').forEach(b=>b.classList.toggle('off',!on[b.dataset.n]));
+const tog=x=>{on[x]=!on[x];syncLg();redraw()};
+root.querySelectorAll('.lgi').forEach(b=>b.addEventListener('click',()=>tog(b.dataset.n)));
+root.querySelectorAll('.lgall').forEach(b=>b.addEventListener('click',()=>{const v=CD.names.some(x=>!on[x]);CD.names.forEach(x=>on[x]=v);syncLg();redraw()}));
+const sec=root.closest('section')||root;sec.querySelectorAll('.ctog button').forEach(b=>b.addEventListener('click',()=>{CV=b.dataset.v;sec.querySelectorAll('.ctog button').forEach(x=>x.classList.toggle('on',x.dataset.v===CV));redraw()}));
+syncLg();redraw();(window.__lcr=window.__lcr||[]).push(redraw)}
+document.querySelectorAll('[data-bc]').forEach(BC);
+LC(document.getElementById('cg-c'),__CDATA__,'q');
+document.querySelectorAll('[data-lc]').forEach(el=>LC(el,JSON.parse(el.dataset.lc),'q'));
+if(document.getElementById('cg-r'))LC(document.getElementById('cg-r'),__RDATA__,'q');
+document.querySelectorAll('.gtog button').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.gtog button').forEach(x=>x.classList.toggle('on',x===b));const r=b.dataset.g==='r';document.getElementById('cg-r').style.display=r?'':'none';document.getElementById('cg-c').style.display=r?'none':'';(window.__lcr||[]).forEach(f=>f())}));
+LC(document.getElementById('sec-cmp'),__CMP__,'q');
+{const all=()=>(window.__lcr||[]).forEach(f=>f());let rt,pw=innerWidth;addEventListener('resize',()=>{if(innerWidth===pw)return;pw=innerWidth;clearTimeout(rt);rt=setTimeout(all,80)});document.fonts&&document.fonts.ready.then(all);
+document.querySelectorAll('.vtog:not(.ctog):not(.gtog) button').forEach(b=>b.addEventListener('click',()=>setTimeout(all)))}'''.replace('__CDATA__', json.dumps(CDATA, ensure_ascii=False)).replace('__CMP__', json.dumps(CMP, ensure_ascii=False)).replace('__RDATA__', json.dumps(RDATA, ensure_ascii=False))
 
 page = f'''<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{esc(CFG["title"])}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=42dot+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet"><style>{CSS}</style></head><body>
