@@ -678,7 +678,7 @@ function draw(el){const view=CV,D0=CD[view],N=D0.x.length,st=ST[view]=ST[view]||
  const D={...D0,x:D0.x.slice(za,zb+1),yr:D0.yr.slice(za,zb+1),full:D0.full.slice(za,zb+1),note:D0.note&&D0.note.slice(za,zb+1),s:cut(D0.s),y:cut(D0.y),r:cut(D0.r)};
  const kind=el.dataset.k,pct=kind!=='val',suf=pct?'%':'',W=el.clientWidth;if(!W)return;const mob=W<600,n=D.x.length,dg=pct?0:(D.dg??1);
  const src=kind==='val'?D.s:(kind==='yoy'?D.y:D.r),names=CD.names.filter(x=>on[x]&&src[x]),ser={};names.forEach(x=>ser[x]=src[x].map(v=>v==null?null:(kind==='val'?v/D.div:v)));
- const T=mob?26:28,L=mob?44:62,fn=mob?14:20,fv=mob?13:n>40?14:17,fl=mob?16:21,nmax=mob?84:190,lines={};CD.names.forEach(x=>lines[x]=FN.wrap(x,fn,nmax));
+ const T=mob?26:28,L=mob?44:62,fn=mob?14:20,fv=mob?13:n>40?14:n>14?15.5:17,fl=mob?16:21,nmax=mob?84:190,lines={};CD.names.forEach(x=>lines[x]=FN.wrap(x,fn,nmax));
  const all=names.flatMap(x=>ser[x]).filter(v=>v!=null),t=kind==='yoy'?{lo:-20,hi:80,st:20}:FN.nice(Math.max(1,...all)*1.05),cl=v=>Math.max(t.lo,Math.min(t.hi,v));
  const lastI=x=>{for(let i=n-1;i>=0;i--)if(ser[x][i]!=null)return i;return -1};
  const lw=Math.max(0,...names.map(x=>{const i=lastI(x);return i<0?0:FN.w(FN.num(ser[x][i],dg)+suf,fl)}))/2+6;
@@ -697,6 +697,18 @@ function draw(el){const view=CV,D0=CD[view],N=D0.x.length,st=ST[view]=ST[view]||
  names.forEach(x=>{const c=CD.col[x],li=lastI(x);P[x].forEach((p,i)=>{if(!p)return;const v=ser[x][i],e=/E$/.test(D.x[i]),q=Math.max(r,3.4)*1.3;if(v>t.hi)s+=`<path d="M${p.x-q} ${p.y+q}L${p.x+q} ${p.y+q}L${p.x} ${p.y-q}Z" fill="${c}"/>`;else if(v<t.lo)s+=`<path d="M${p.x-q} ${p.y-q}L${p.x+q} ${p.y-q}L${p.x} ${p.y+q}Z" fill="${c}"/>`;else if(r||i===li)s+=`<circle cx="${p.x}" cy="${p.y}" r="${i===li?Math.max(r,mob?4:5)+1:r}" fill="${e?'#161d25':c}" stroke="${e?c:'none'}" stroke-width="2.6"/>`})});
  // 숫자: 최신 → 꼭짓점 순으로 자리를 잡음. 다른 숫자와는 겹치지 않게
  const Q=[];names.forEach((x,j)=>{const li=lastI(x);P[x].forEach((p,i)=>{if(!p||side&&i===li)return;const v=ser[x][i],a=ser[x][i-1]??v,b=ser[x][i+1]??v;Q.push({x,i,p,v,last:i===li,w:i===li?1e9:Math.abs(v-(a+b)/2)/(t.hi-t.lo)+(i===0?.3:0)-j*.01})})});
+ // full = 선이 셋 이하인 분기 비교: 숫자를 하나도 빼지 않음. 한 번 잡은 자리를 서로 비켜 가며 여러 번 다시 고름
+ const full=!mob&&names.length<=3&&sl>=18;
+ if(full){Q.sort((a,b)=>b.w-a.w).forEach(q=>{const f=q.f=q.last?fl:fv,w=q.w=FN.w(q.tx=FN.num(q.v,dg)+suf,f),l=P[q.x][q.i-1]||P[q.x][q.i+1]||q.p,rr=P[q.x][q.i+1]||P[q.x][q.i-1]||q.p,low=q.v<t.lo||(q.v<=t.hi&&(l.y+rr.y)/2<q.p.y),C=[[q.p.y+f*.36,7,1],[q.p.y+f*.36,7,-1]];
+  [0,1,2,3,4].forEach(k=>[[-1,low],[1,!low]].forEach(([d,far])=>[0,.45,-.45].forEach(sx=>C.push([d<0?q.p.y-9-f*.92*k:q.p.y+f+6+f*.92*k,(far?3:0)+(sx?4:0)+k*8,sx]))));
+  q.C=C.map(([y,c,sx])=>{const x=Math.max(L+w/2-6,Math.min(q.p.x+sx*(w/2+8),L+pw+(side?12:lw)-3-w/2));if(y-f<T-27||y>yb-2)c+=40;
+   names.forEach(z=>{for(const dx of [-w/2,-w/4,0,w/4,w/2]){const ly=lineY(z,x+dx);if(ly!=null&&ly>y-f*.85&&ly<y+3)c+=z===q.x?3.4:4.6}
+    P[z].forEach(o=>{if(o&&Math.abs(o.x-x)<w/2+r-1&&o.y>y-f*.78-r+1&&o.y<y+r-1)c+=9});
+    if(z!==q.x){const o=P[z][q.i];if(o&&o.y>Math.min(q.p.y,y-f*.6)&&o.y<Math.max(q.p.y,y-f*.2))c+=14}});return {x,y,c}})});
+  const clash=(q,a,o)=>Math.abs(o.at.x-a.x)<(o.w+q.w)/2+2&&Math.abs(o.at.y-a.y)<Math.max(q.f,o.f)*.86;
+  for(let k=0;k<14;k++)Q.forEach(q=>{let best=null;q.at=null;q.C.forEach(a=>{let c=a.c;Q.forEach(o=>{if(o!==q&&o.at&&clash(q,a,o))c+=k<3?25:100});if(!best||c<best.c)best={x:a.x,y:a.y,c}});q.at=best});
+  Q.forEach(q=>{if(put.some(o=>clash(q,q.at,o)))return;put.push(q);lb+=FN.T(q.at.x,q.at.y,q.tx,q.f,CD.col[q.x],'class="pl" text-anchor="middle"')})}
+ else
  Q.sort((a,b)=>b.w-a.w).forEach(q=>{const f=q.last?fl:fv,tx=FN.num(q.v,dg)+suf,w=FN.w(tx,f),l=P[q.x][q.i-1]||P[q.x][q.i+1]||q.p,rr=P[q.x][q.i+1]||P[q.x][q.i-1]||q.p,low=q.v<t.lo||(q.v<=t.hi&&(l.y+rr.y)/2<q.p.y);let best=null;
   for(const [y,c0,sx] of [[q.p.y-9,low?3:0,0],[q.p.y+f+6,low?0:3,0],[q.p.y-9-f*.92,11,0],[q.p.y+f*1.92+6,11,0],[q.p.y-9,5,.45],[q.p.y-9,5,-.45],[q.p.y+f+6,5,.45],[q.p.y+f+6,5,-.45],[q.p.y+f*.36,7,1],[q.p.y+f*.36,7,-1]]){const x=Math.max(L+w/2-6,Math.min(q.p.x+sx*(w/2+8),L+pw+(side?12:lw)-3-w/2));let c=c0;if(y-f<T-27||y>yb-2)c+=40;if(put.some(o=>Math.abs(o.x-x)<(o.w+w)/2+2&&Math.abs(o.y-y)<Math.max(f,o.f)*.86))c+=100;
    names.forEach(z=>{for(const dx of [-w/2,-w/4,0,w/4,w/2]){const ly=lineY(z,x+dx);if(ly!=null&&ly>y-f*.85&&ly<y+3)c+=z===q.x?2:3.2}if(z!==q.x){const o=P[z][q.i];if(o&&o.y>Math.min(q.p.y,y-f*.6)&&o.y<Math.max(q.p.y,y-f*.2))c+=14}});if(!best||c<best.c)best={x,y,c}}
