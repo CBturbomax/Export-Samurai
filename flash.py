@@ -3,11 +3,12 @@
 GitHub Actions(.github/workflows/flash.yml)가 돌린다. 표준 라이브러리만 쓴다. 로그인 없이 보이는 t.me/s 미리보기만 읽는다.
 - 관세청이 직접 공개하는 10일 잠정치에는 라면이 없어서, 증권사 등이 올리는 전국 라면 잠정치를 쓴다.
 - 읽는 곳: 교보 권우정(금액) · 간스의 제로부터자가발전(금액) · 유안타 손현정(증감률만 → 우리 과거 값으로 금액 환산)
+  · 에픽AI 의 TRASS 요약(정수 증감률만, 1일 오전에 가장 먼저 나온다). 이걸로만 만든 값은 "어림"에 적어 두고, 다른 곳 값이 나오면 바꾼다
 - 검사를 통과한 값만 넣는다. 못 읽거나 이상하면 flash.json 을 그대로 두고 까닭을 찍는다.
 사용: python3 flash.py [--check]        확인만(파일 안 바꿈)
       python3 flash.py --test 2026-12   그 달 값을 지웠다 치고 다시 읽어 지금 값과 비교(파일 안 바꿈)
 """
-import datetime, html, json, re, sys, time, urllib.parse, urllib.request
+import calendar, datetime, html, json, re, sys, time, urllib.parse, urllib.request
 
 UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36"
 KST = datetime.timezone(datetime.timedelta(hours=9))
@@ -70,9 +71,23 @@ def read_yuanta(items):
         out[(f"{y}-{int(h[1]):02d}", int(h[2]) if h[2] in ("10", "20") else 30)] = (None, f(v[2]), f(v[1]))
     return out
 
+def read_trass(items):
+    """TRASS 전 품목 요약 글: 정수 증감률만. YoY 먼저, MoM 나중."""
+    out = {}
+    for _, t in items:
+        h = re.search(r"\(TRASS-BF\) 잠정 수출 \| (20\d\d)년 (\d{1,2})월 (\d{1,2})일", t)
+        v = re.search(r"- 라면: " + PCT + r" Y/Y, " + PCT + r" M/M", t)
+        if not h or not v: continue
+        y, mo, d = int(h[1]), int(h[2]), int(h[3])
+        if d not in (10, 20) and d != calendar.monthrange(y, mo)[1]: continue
+        out[(f"{y}-{mo:02d}", d if d in (10, 20) else 30)] = (None, f(v[1]), f(v[2]))
+    return out
+
+ROUGH = "TRASS"
 SOURCES = [("간스", "Desperatestudycafe", "라면 잠정 수출 데이터", read_gans),
            ("교보", "kyobofnbcosmetic", "라면 수출", read_kyobo),
-           ("유안타", "HJS_YSK", "라면", read_yuanta)]
+           ("유안타", "HJS_YSK", "라면", read_yuanta),
+           (ROUGH, "ked_epic_ai", "TRASS-BF 잠정 수출", read_trass)]
 
 def check(fl, m, st, v, yy, mm):
     """금액·YoY·MoM 이 우리가 가진 숫자와 서로 맞는지. (넣을 금액, 까닭)"""
@@ -104,6 +119,8 @@ def main():
     raw = open("flash.json", encoding="utf-8").read(); data = json.loads(raw); fl = data[KEY]
     test = sys.argv[sys.argv.index("--test") + 1] if "--test" in sys.argv else None
     had = {s: fl[s].pop(test, None) for s in ("10", "20", "30")} if test else {}
+    rough = set(data.get("어림", []))
+    if test: rough = {t for t in rough if not t.startswith(test)}
     got, fails = {}, 0
     for name, ch, q, rd in SOURCES:
         try:
@@ -114,16 +131,21 @@ def main():
             fails += 1; print("::warning::" + str(e))
     changes = []
     for (m, st) in sorted(got):
-        if m in fl[str(st)] or m < add_m(now.strftime("%Y-%m"), -6): continue     # 이미 있는 값은 안 바꾼다
+        tag = f"{m}-{st}"
+        if tag in rough and any(n != ROUGH for n, _ in got[(m, st)]): pass          # 어림값은 정확한 값이 나오면 바꾼다
+        elif m in fl[str(st)] or m < add_m(now.strftime("%Y-%m"), -6): continue     # 이미 있는 값은 안 바꾼다
         if not due(m, st, now.date()): print("아직 안 끝난 기간", m, st); continue
         ok = []
         for name, (v, yy, mm) in got[(m, st)]:
+            if tag in rough and name == ROUGH: continue
             x, why = check(fl, m, st, v, yy, mm)
             if x: ok.append((name, x))
             else: print(f"::warning::{name} {m} {st}일 버림: {why}")
         if not ok: continue
         if max(x for _, x in ok) / min(x for _, x in ok) > 1.03:
             print(f"::warning::{m} {st}일 채널끼리 다름, 안 넣음: {ok}"); continue
+        if all(n == ROUGH for n, _ in ok): rough.add(tag)
+        else: rough.discard(tag)
         fl[str(st)][m] = ok[0][1]
         changes.append(f"{m} {st if st < 30 else '전체'} = {ok[0][1]:,} ({', '.join(n for n, _ in ok)})")
     # 나왔어야 하는데 아직 없는 것 알림(예전 값으로 계속 간다)
@@ -133,6 +155,7 @@ def main():
     for c in changes: print("새 숫자:", c)
     if changes:
         data["updated"] = now.strftime("%Y-%m-%d")
+        data["어림"] = sorted(rough)
         for s in ("10", "20", "30"): fl[s] = dict(sorted(fl[s].items()))
         if test: print("원래 값:", had)
         elif "--check" not in sys.argv:
