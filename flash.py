@@ -83,6 +83,29 @@ def read_trass(items):
         out[(f"{y}-{mo:02d}", d if d in (10, 20) else 30)] = (None, f(v[1]), f(v[2]))
     return out
 
+def read_kmj(items):
+    """한투 김명주: 화장품(HS 3304) 월 전체."""
+    out = {}
+    for _, t in items:
+        h = re.search(r"(\d\d)년 (\d{1,2})월 1~(?:28|29|30|31)일 화장품 수출 데이터\(잠정치\)", t)
+        v = re.search(r"전체: (?:(\d+)억 ?)?([\d,]+)만달러\(" + PCT + r" MoM\)", t)
+        y = re.search(r"전체: [^\n]*만달러\(" + PCT + r" YoY\)", t)
+        if h and v and y: out[(f"20{h[1]}-{int(h[2]):02d}", 30)] = ((int(v[1] or 0) * 10000 + f(v[2])) * 10, f(y[1]), f(v[3]))
+    return out
+
+def cosmetics(data, now):
+    """화장품 월 전체를 더한다(파마리서치 전국 차트용). 못 읽어도 라면은 그대로 간다."""
+    fl, done = data["화장품"], []
+    try: got = read_kmj(posts("kmj_retailcosmetics", "화장품 수출 데이터(잠정치)"))
+    except Exception as e: print("::warning::" + str(e)); return done
+    print("한투 화장품 읽은 글", len(got), "최신", max(got) if got else "-")
+    for (m, st), (v, yy, mm) in sorted(got.items()):
+        if m in fl["30"] or m < max(fl["30"]) or not due(m, st, now.date()): continue
+        x, why = check(fl, m, st, v, yy, mm)
+        if x: fl["30"][m] = x; done.append(f"화장품 {m} 전체 = {x:,} (한투)")
+        else: print(f"::warning::한투 화장품 {m} 버림: {why}")
+    return done
+
 ROUGH = "TRASS"
 SOURCES = [("간스", "Desperatestudycafe", "라면 잠정 수출 데이터", read_gans),
            ("교보", "kyobofnbcosmetic", "라면 수출", read_kyobo),
@@ -148,6 +171,7 @@ def main():
         else: rough.discard(tag)
         fl[str(st)][m] = ok[0][1]
         changes.append(f"{m} {st if st < 30 else '전체'} = {ok[0][1]:,} ({', '.join(n for n, _ in ok)})")
+    if not test: changes = cosmetics(data, now) + changes
     # 나왔어야 하는데 아직 없는 것 알림(예전 값으로 계속 간다)
     cur, prev = now.strftime("%Y-%m"), add_m(now.strftime("%Y-%m"), -1)
     for m, st, d in ((prev, 30, 5), (cur, 10, 14), (cur, 20, 24)):

@@ -1,6 +1,6 @@
 """이번 달 예상치를 1~10일·1~20일·월 전체 잠정 수출(flash.json)로 계산한다. build.py 가 부른다.
 
-회사 data.json 에 "flash": {"key": "라면"} 가 있는 회사만 쓴다(지금은 삼양식품).
+회사 data.json 에 "flash": {"key": "라면"} 가 있는 회사만 쓴다(지금은 삼양식품). "flash_nat" 은 전국 차트에만(파마리서치: 화장품).
   전국 한 달 = 잠정 누계 ÷ (지난 영업일 ÷ 그달 영업일) ÷ 최근 12개월 치우침(중간값)
   회사 한 달 = 전국 한 달 × 잠정→확정 배율(최근 6개월 중간값) × 최근 3개월 회사 비중
   1~10일만 나왔을 땐 들쭉날쭉해서 기존 방식(old)과 반씩 섞는다.
@@ -69,7 +69,7 @@ def estimate(D, M, m, old):
 
 def estimate_nat(D):
     """전국 차트의 다음 달 예상. 전국 확정치가 회사(지역)보다 며칠 먼저 나와서 달을 따로 센다. {'m','v','stage','src'} 또는 None."""
-    key = (D.get("flash") or {}).get("key")
+    key = (D.get("flash") or D.get("flash_nat") or {}).get("key")      # flash_nat: 전국 차트에만 쓴다(회사 수출과는 상관이 약한 품목)
     if not key or not os.path.exists(PATH): return None
     fl, N = prepare(load(), key), D["country_hs10"]["전체"]
     m = add_m(max(N), 1)
